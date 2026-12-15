@@ -91,10 +91,11 @@ export default function ItemView(root, route) {
 
   let selected = null;  // the moment picked on the waveform, the bar or the list
   let marksKey = '';    // the markers are only rebuilt when the moments change, not on every tick
+  let scrub = null;     // { id, p } while a finger or mouse drags along the waveform
   function paint() {
     if (!canvas || wave.hidden) return;
     const len = length();
-    drawWave(canvas, peaks, { progress: len ? now() / len : 0 });
+    drawWave(canvas, peaks, { progress: scrub != null ? scrub.p : len ? now() / len : 0 });
     const key = `${Math.round(len)}|${selected}|${item.moments.map(m => `${m.id}@${m.t}`).join(',')}`;
     if (key !== marksKey) {
       marksKey = key;
@@ -115,7 +116,7 @@ export default function ItemView(root, route) {
     if (!isVideo) { wave.setAttribute('aria-valuemax', String(Math.round(len))); wave.setAttribute('aria-valuenow', String(Math.round(now()))); wave.setAttribute('aria-valuetext', `${fmtTime(now())} of ${fmtTime(len)}`); }
   }
   function tick() {
-    $('#cur', root).textContent = fmtTime(now());
+    $('#cur', root).textContent = fmtTime(scrub ? scrub.p * length() : now());
     $('#dur', root).textContent = fmtTime(length());
     if (!timeEdited && document.activeElement !== $('#mt', root)) $('#mt', root).value = fmtTime(now());
     const bp = $('#bigPlay', root);
@@ -153,13 +154,36 @@ export default function ItemView(root, route) {
   document.addEventListener('vault:moment', onBarMoment);
 
   if (wave) {
+    // Tap to jump, or drag along the waveform; the jump happens when you let go.
+    // Up-and-down finger moves still scroll the page (touch-action: pan-y in the CSS).
+    const fraction = x => { const r = wave.getBoundingClientRect(); return r.width ? Math.min(1, Math.max(0, (x - r.left) / r.width)) : 0; };
+    wave.addEventListener('pointerdown', e => {
+      if (e.target.closest('.mk') || e.button > 0 || !length()) return;
+      try { wave.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      scrub = { id: e.pointerId, p: fraction(e.clientX) };
+      wave.classList.add('scrubbing');
+      tick();
+    });
+    wave.addEventListener('pointermove', e => {
+      if (!scrub || e.pointerId !== scrub.id) return;
+      scrub.p = fraction(e.clientX);
+      tick();
+    });
+    const release = e => {
+      if (!scrub || e.pointerId !== scrub.id) return;
+      const { p } = scrub;
+      scrub = null;
+      wave.classList.remove('scrubbing');
+      if (e.type === 'pointerup') seekTo(p * length());
+      tick();
+    };
+    wave.addEventListener('pointerup', release);
+    wave.addEventListener('pointercancel', release);
     wave.addEventListener('click', e => {
       const mk = e.target.closest('.mk');
       if (mk) return selectMoment(mk.dataset.mk);
-      const r = wave.getBoundingClientRect();
-      const len = length();
-      if (len) seekTo(((e.clientX - r.left) / r.width) * len);
-      else if (!isVideo) player.play(item);
+      // Not loaded yet (no length to aim at): just start playing.
+      if (!length() && !isVideo) player.play(item);
     });
     wave.addEventListener('keydown', e => {
       if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(now() + 5); }
