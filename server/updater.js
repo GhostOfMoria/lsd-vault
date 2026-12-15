@@ -68,8 +68,10 @@ export function createUpdater({ root, config, isIdle, restart }) {
     if (state.restarting || !canRestart) return;
     state.restarting = true;
     const tryNow = () => {
-      if (isIdle()) { console.log(`Installing ${state.behind} update(s) from GitHub. Restarting...`); // plain dots: the Windows console garbles "…" restart(UPDATE_EXIT_CODE); }
-      else idleTimer = setTimeout(tryNow, IDLE_POLL_MS);
+      if (!isIdle()) { idleTimer = setTimeout(tryNow, IDLE_POLL_MS); return; }
+      // Plain dots: the Windows console garbles the ellipsis character.
+      console.log(`Installing ${state.behind} update(s) from GitHub. Restarting...`);
+      restart(UPDATE_EXIT_CODE);
     };
     tryNow();
   }

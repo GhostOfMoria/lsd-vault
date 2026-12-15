@@ -13,21 +13,31 @@ Nothing to install from npm. It needs Node.js 22 or newer, and ffmpeg for the fu
 
 ## Setting up the studio PC
 
-These steps are for the two infrastructure members. Open **PowerShell** on the studio PC for the commands.
+No typing needed. It takes about 10 minutes.
 
-1. **Install Node.js, ffmpeg and Git.**
-   ```
-   winget install OpenJS.NodeJS.LTS
-   winget install Gyan.FFmpeg
-   winget install Git.Git
-   ```
-   Close PowerShell and open it again so all three are found.
-2. **Download the Vault from GitHub.** The repository is private, so the person doing this needs a GitHub account that has been invited to it.
-   ```
-   git clone https://github.com/GhostOfMoria/lsd-vault "C:\LSD Vault"
-   ```
-   A browser window asks you to sign in to GitHub the first time. Windows remembers the sign-in, so the nightly updates work on their own after that.
-3. **Choose where the library lives.** Use the biggest drive, ideally one used only for this. Open `config.json` (it's created on the first start) and set, for example:
+1. **Get invited.** Make a free account at github.com and send the username to whoever manages the repository. Accept the invite from GitHub's email. (The repository is private, so only invited accounts can download it.)
+2. **Download the installer.** Signed in to GitHub, open https://github.com/GhostOfMoria/lsd-vault/blob/main/install-vault.cmd and click the **Download raw file** button (the arrow pointing down, top right of the file). If the browser warns about the file, choose **Keep**.
+3. **Run it.** Double-click `install-vault.cmd` in Downloads. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. Then answer its questions:
+   - Click **Yes** when Windows asks to allow changes. That's the tools installing.
+   - When a GitHub window opens, choose **Sign in with your browser** and use the invited account. Windows remembers it, so nightly updates work on their own.
+   - Pick the drive for the recordings: the one with the most room. Press Enter to take the suggestion.
+   - Press Enter (yes) to start the Vault with Windows, keep the PC awake, and install Tailscale.
+   - If Windows Security asks about Node.js, tick **Private networks** and click **Allow**.
+4. **Create the first account** in the browser window that opens. For safety, this only works on the studio PC itself. Then add the rest of the band in **Settings**.
+5. **Sign in to Tailscale** from its icon near the clock, and invite the band (see below).
+
+The installer puts the Vault in `C:\LSD Vault`, adds an **LSD Vault** icon to the desktop, and starts the Vault each time you sign in to Windows. Keep the PC signed in, or set Windows to sign in automatically. Running the installer again is safe: it keeps the settings and recordings.
+
+### What the installer does
+
+`install-vault.cmd` installs Node.js, Git and ffmpeg with winget, then runs `git clone` into `C:\LSD Vault`. It then runs `tools\setup.mjs`, which:
+- writes `config.json`;
+- adds `Love Said Demeter Vault.cmd` to the Windows Startup folder;
+- sets the PC never to sleep while plugged in;
+- offers to install Tailscale;
+- starts the Vault through `start-vault.cmd`.
+
+To change settings by hand, edit `config.json`, for example:
    ```json
    {
      "port": 8484,
@@ -40,9 +50,9 @@ These steps are for the two infrastructure members. Open **PowerShell** on the s
      "updateHour": 4
    }
    ```
-   `"host": "0.0.0.0"` lets phones and laptops on the studio network open the Vault. Leave it as `"127.0.0.1"` to allow only the PC itself.
-4. **Start it.** Double-click `start-vault.cmd`. Always start it this way: the window is what brings the Vault back after an update or a crash. When Windows asks about the firewall, allow **private networks** only.
-5. **Create the first account** on the studio PC itself at `http://localhost:8484`. For safety, first-time setup only works on the PC itself. Then add the rest of the band in **Settings**.
+`"host": "0.0.0.0"` lets phones and laptops on the studio network open the Vault. `"127.0.0.1"` allows only the PC itself. Restart the Vault after changing it.
+
+Always start the Vault with `start-vault.cmd`, never by running `node` yourself: its window is what brings the Vault back after an update or a crash.
 
 ### Updates install themselves
 
@@ -64,14 +74,6 @@ Tailscale is a free private network for up to 6 people. Only devices you approve
 3. The Vault's **Settings → Connecting from other devices** shows the address to use (it starts with `http://100.`).
 
 Don't use router port-forwarding or a public tunnel for the Vault. It's the band's private archive.
-
-### Start the Vault when the PC starts
-
-1. Open **Task Scheduler** and choose **Create Task**.
-2. On the **General** tab, check **Run whether user is logged on or not**.
-3. On the **Triggers** tab, add **At startup**.
-4. On the **Actions** tab, set the program to `C:\LSD Vault\start-vault.cmd` and set **Start in** to `C:\LSD Vault`.
-5. In **Power & sleep** settings, set the PC to never sleep while plugged in.
 
 ### Backups
 

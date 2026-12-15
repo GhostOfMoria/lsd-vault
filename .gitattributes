@@ -1,7 +1,8 @@
 # Keep line endings the same on every computer.
 * text=auto eol=lf
-# Windows batch files need CRLF, or labels and goto can misbehave.
-*.cmd text eol=crlf
+# Windows batch files need CRLF, or labels and goto can misbehave. Stored exactly as written (-text),
+# so a .cmd downloaded straight from the GitHub website keeps its CRLF too.
+*.cmd -text
 *.png binary
 *.jpg binary
 *.wav binary

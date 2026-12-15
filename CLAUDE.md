@@ -20,6 +20,21 @@ There is no outside developer. The band builds and runs this with Claude Code. N
 - Roles: every band member is an admin of content. Two **infrastructure** members manage accounts and the studio PC.
 - The user works remotely: they can't touch the studio PC. They develop on their own PC and ship through GitHub.
 
+## Installing on the studio PC
+
+The bandmate at the studio doesn't use the command line. They download `install-vault.cmd` from GitHub (the "Download raw file" button) and double-click it.
+- It installs Node.js, Git and ffmpeg with winget, then runs `git clone` into `C:\LSD Vault`. Git Credential Manager asks for a GitHub sign-in in the browser.
+- It then runs `tools/setup.mjs`, which:
+  - asks which drive holds the recordings;
+  - writes `config.json` with `host 0.0.0.0`;
+  - adds a Startup-folder entry that starts `start-vault.cmd` minimized at sign-in;
+  - turns off sleep on AC power;
+  - offers Tailscale;
+  - adds a desktop `LSD Vault.url`;
+  - starts the Vault and opens the browser.
+- It's safe to re-run: steps already done are skipped and existing answers are kept.
+- Test it without touching the PC: set `VAULT_SETUP_TEST=<scratch folder>` (shortcuts go there; no winget, powercfg or browser), `VAULT_INSTALL_DIR`, `VAULT_REPO` (a local bare repo) and `VAULT_PORT`, then pipe the answers in.
+
 ## How code reaches the studio PC
 
 1. Develop and test on this PC: double-click `start-vault.cmd`, open `http://localhost:8484`. The local library is `vault-data/` (gitignored).
@@ -32,7 +47,9 @@ There is no outside developer. The band builds and runs this with Claude Code. N
    - Git runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` so an unattended PC never waits on a sign-in window. GitHub sign-in on the studio PC is stored by Git Credential Manager at clone time.
 4. Updates never touch recordings, accounts or settings: they live in the library folder and `config.json`, both outside git.
 
-Because pushes go straight to the band's live system: run the checks below before every push, and never push code that fails to start. A fix pushed later is picked up on the next start or nightly check, and a crash loop retries every 30 s, pulling each time.
+Pushes go straight to the band's live system, so run the checks below before every push and never push code that fails to start.
+- If broken code does get out, the Vault crash-loops. Every 30 s it pulls again, so a pushed fix takes over within about 30 s. This was tested.
+- This happened once: a "harmless" one-line comment edit made after testing broke `updater.js`. Re-run `node --check` after every edit, however small, right before committing.
 
 ## Running and checking
 
@@ -54,6 +71,8 @@ Because pushes go straight to the band's live system: run the checks below befor
 - `server/jobs.js`: one-at-a-time ffmpeg queue (`process`, `clip`, `preview`). Queued jobs resume after a restart.
 - `server/theme.js`: the fan app's design. Font allowlists grouped by style, palettes, sections, defaults, `sanitizeTheme`.
 - `server/updater.js`: the nightly self-update.
+- `install-vault.cmd` + `tools/setup.mjs`: the double-click installer for the studio PC.
+- `start-vault.cmd`: the launcher loop (pull, run, restart on 75, retry after crashes). It adds the usual Node.js and Git folders to PATH in case PATH is stale.
 - `server/util.js`: helpers. `guessDate()` reads the recording date from file or folder names (YYYY-MM-DD, then M-D-YY(YY), then month names; US day-month order).
 - `public/js/`: the Vault UI. Plain ES modules, hash routing, no build step.
   - `ui.js`: the `html` tagged template escapes every value; nest `html` results or use `raw()` for trusted markup. Also icons, toasts, dialogs, `debounce` (with `flush` and `cancel`).
@@ -78,7 +97,9 @@ Originals are never changed. Deleting moves the item and its files to `.vault/tr
 - Keep the CSP: scripts only from self; styles and fonts only from self and Google Fonts.
 - Never let user input reach HTML unescaped, file paths unguarded (`absPath`/`relPath` guard the library), or the theme unsanitized.
 - New fonts: add them to the groups in `server/theme.js` and check each name against `https://fonts.googleapis.com/css2?family=Name` (an unknown family returns 400). Body fonts are loaded at weights 400, 600 and 700. Leave out color fonts (Nabla, Honk, Bungee Spice): they ignore the theme colors.
-- `.cmd` files must keep CRLF line endings (`.gitattributes` handles it); batch `goto` misbehaves with LF.
+- `.cmd` files must keep CRLF line endings, because batch `goto` misbehaves with LF.
+  - `.gitattributes` marks them `-text`, so git stores them exactly as written and a raw download from GitHub keeps CRLF. Write them with CRLF.
+  - In batch files, avoid `( ... )` blocks around `%PATH%` or anything else that may contain parentheses: use `goto` instead.
 - Console text the Vault prints should be plain ASCII: the Windows console garbles curly quotes and "…".
 - Social posts need video: audio-only items are refused.
 

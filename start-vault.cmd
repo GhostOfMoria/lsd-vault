@@ -11,14 +11,18 @@ set GIT_TERMINAL_PROMPT=0
 set GCM_INTERACTIVE=never
 rem Tells the Vault it may restart itself to install updates: this window brings it back.
 set VAULT_LAUNCHER=1
+rem Find Node.js and Git in their usual folders too, in case PATH hasn't caught up with a fresh install.
+set "PATH=%PATH%;%ProgramFiles%\nodejs;%ProgramFiles%\Git\cmd"
 
 :start
-if exist ".git\" (
-  where git >nul 2>nul && (
-    echo Checking GitHub for updates...
-    git pull --ff-only --quiet || echo Couldn't get updates right now. Starting the version already here.
-  )
-)
+if not exist ".git\" goto run
+where git >nul 2>nul
+if errorlevel 1 goto run
+echo Checking GitHub for updates...
+git pull --ff-only --quiet
+if errorlevel 1 echo Couldn't get updates right now. Starting the version already here.
+
+:run
 node server\index.js
 set code=%errorlevel%
 if "%code%"=="75" (
