@@ -2,7 +2,8 @@
 rem Double-click to install the Love Said Demeter Vault on the studio PC. Safe to run again:
 rem it skips what's already done and keeps the existing settings and recordings.
 rem
-rem Step 1 installs Node.js, Git and ffmpeg with winget. Step 2 downloads the Vault from GitHub.
+rem Step 1 installs Node.js, Git and ffmpeg with winget. Step 2 downloads the Vault from GitHub (a public
+rem repository, so no sign-in). Hand this file out with the link in README.md (the latest GitHub release).
 rem Step 3 runs tools\setup.mjs, which asks where recordings go, sets the Vault to start with Windows and starts it.
 rem
 rem Testing: VAULT_SETUP_TEST=1 skips installs and pauses; VAULT_INSTALL_DIR and VAULT_REPO override the defaults.
@@ -54,9 +55,6 @@ echo   ---- Step 2 of 3: download the Vault ------------
 echo.
 if exist "%APPDIR%\.git\" goto update_vault
 if exist "%APPDIR%\" goto folder_taken
-echo   If a GitHub window asks you to sign in, choose "Sign in with your browser"
-echo   and use the GitHub account that was invited to the band's repository.
-echo.
 git clone "%REPO%" "%APPDIR%"
 if errorlevel 1 goto clone_failed
 goto setup
@@ -121,11 +119,7 @@ goto stop
 
 :clone_failed
 echo.
-echo   The Vault didn't download. Usually this means one of these:
-echo     - The GitHub account you signed in with hasn't accepted the invite to the repository yet.
-echo       Check that account's email for the invite from GitHub.
-echo     - The PC isn't online.
-echo   Then run this installer again.
+echo   The Vault didn't download. Check that the PC is online, then run this installer again.
 goto stop
 
 :setup_failed

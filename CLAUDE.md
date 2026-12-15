@@ -22,8 +22,9 @@ There is no outside developer. The band builds and runs this with Claude Code. N
 
 ## Installing on the studio PC
 
-The bandmate at the studio doesn't use the command line. They download `install-vault.cmd` from GitHub (the "Download raw file" button) and double-click it.
-- It installs Node.js, Git and ffmpeg with winget, then runs `git clone` into `C:\LSD Vault`. Git Credential Manager asks for a GitHub sign-in in the browser.
+The bandmate at the studio doesn't use the command line. They download the installer from https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd and double-click it.
+- The download is the `install-vault.cmd` asset on the latest GitHub release (tag `installer`). **Whenever `install-vault.cmd` changes, re-upload it:** `gh release upload installer install-vault.cmd --clobber`. `tools/setup.mjs` needs no re-upload: the installer clones the latest `main`.
+- It installs Node.js, Git and ffmpeg with winget, then runs `git clone` into `C:\LSD Vault`. The repository is public, so no GitHub account or sign-in is needed, here or for the nightly updates.
 - It then runs `tools/setup.mjs`, which:
   - asks which drive holds the recordings;
   - writes `config.json` with `host 0.0.0.0`;
@@ -38,13 +39,13 @@ The bandmate at the studio doesn't use the command line. They download `install-
 ## How code reaches the studio PC
 
 1. Develop and test on this PC: double-click `start-vault.cmd`, open `http://localhost:8484`. The local library is `vault-data/` (gitignored).
-2. Commit and push to `main` on GitHub (private repo, see Links).
+2. Commit and push to `main` on GitHub (see Links). The repository is **public**: never commit passwords, keys, `config.json`, recordings or anyone's personal details. Commits use the owner's GitHub no-reply address. The Vault's safety relies on its sign-in and on staying off the public internet, not on the code being secret.
 3. The studio PC installs it on its own:
    - `server/updater.js` checks GitHub every night at `updateHour` (4 AM). If there are new commits, it waits until no upload or processing job is running, flushes the store and exits with code **75**.
    - `start-vault.cmd` loops: it runs `git pull --ff-only` before every start, restarts on exit 75 right away, and restarts after 30 s on a crash. Exit code 0 (Ctrl+C) stops it.
    - It only self-restarts when `VAULT_LAUNCHER=1` is set (by `start-vault.cmd`). Started any other way, it only reports that an update is waiting.
    - Infrastructure members can press **Settings → Updates → Check now** to install right away. The page reloads on the new version.
-   - Git runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` so an unattended PC never waits on a sign-in window. GitHub sign-in on the studio PC is stored by Git Credential Manager at clone time.
+   - Git runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` so an unattended PC never waits on a sign-in window. None is needed while the repository is public. If it ever goes private again, the studio PC needs a GitHub sign-in stored by Git Credential Manager.
 4. Updates never touch recordings, accounts or settings: they live in the library folder and `config.json`, both outside git.
 
 Pushes go straight to the band's live system, so run the checks below before every push and never push code that fails to start.
@@ -120,4 +121,5 @@ The band isn't technical. In the UI, docs and messages: short sentences, plain w
 - Design doc (Claude Docs; outdated: still describes Google Drive, Stripe and Cloudflare Stream): https://claude.ai/artifact/74fbwKmSAuTTh3fMXnBVkL
 - Fan app prototype canvas: https://claude.ai/artifact/Qy6fq8iLo9thbG6hx1Y6Zz
 - Band instructions, "How to get into the Vault": https://claude.ai/artifact/2vh4XtgbkaiYamvEHF18Ej
-- GitHub repository: https://github.com/GhostOfMoria/lsd-vault
+- GitHub repository (public): https://github.com/GhostOfMoria/lsd-vault
+- Installer download: https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd

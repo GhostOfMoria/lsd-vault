@@ -15,16 +15,15 @@ Nothing to install from npm. It needs Node.js 22 or newer, and ffmpeg for the fu
 
 No typing needed. It takes about 10 minutes.
 
-1. **Get invited.** Make a free account at github.com and send the username to whoever manages the repository. Accept the invite from GitHub's email. (The repository is private, so only invited accounts can download it.)
-2. **Download the installer.** Signed in to GitHub, open https://github.com/GhostOfMoria/lsd-vault/blob/main/install-vault.cmd and click the **Download raw file** button (the arrow pointing down, top right of the file). If the browser warns about the file, choose **Keep**.
-3. **Run it.** Double-click `install-vault.cmd` in Downloads. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. Then answer its questions:
+1. **Download the installer:** https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd
+   No GitHub account needed. If the browser warns about the file, choose **Keep**.
+2. **Run it.** Double-click `install-vault.cmd` in Downloads. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. Then answer its questions:
    - Click **Yes** when Windows asks to allow changes. That's the tools installing.
-   - When a GitHub window opens, choose **Sign in with your browser** and use the invited account. Windows remembers it, so nightly updates work on their own.
    - Pick the drive for the recordings: the one with the most room. Press Enter to take the suggestion.
    - Press Enter (yes) to start the Vault with Windows, keep the PC awake, and install Tailscale.
    - If Windows Security asks about Node.js, tick **Private networks** and click **Allow**.
-4. **Create the first account** in the browser window that opens. For safety, this only works on the studio PC itself. Then add the rest of the band in **Settings**.
-5. **Sign in to Tailscale** from its icon near the clock, and invite the band (see below).
+3. **Create the first account** in the browser window that opens. For safety, this only works on the studio PC itself. Then add the rest of the band in **Settings**.
+4. **Sign in to Tailscale** from its icon near the clock, and invite the band (see below).
 
 The installer puts the Vault in `C:\LSD Vault`, adds an **LSD Vault** icon to the desktop, and starts the Vault each time you sign in to Windows. Keep the PC signed in, or set Windows to sign in automatically. Running the installer again is safe: it keeps the settings and recordings.
 
