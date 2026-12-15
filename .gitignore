@@ -3,3 +3,9 @@ vault-data/
 config.json
 node_modules/
 *.log
+# Made on the studio PC by the installer, or added to the Drive zip by tools/make-package.mjs.
+ffmpeg/
+ffmpeg-download/
+restart.flag
+version.json
+config.json.broken

@@ -13,11 +13,15 @@ Nothing to install from npm. It needs Node.js 22 or newer, and ffmpeg for the fu
 
 ## Setting up the studio PC
 
-No typing needed. It takes about 10 minutes.
+No typing needed. It takes about 10 minutes. There are two ways to get the Vault:
 
-1. **Download the installer:** https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd
-   No GitHub account needed. If the browser warns about the file, choose **Keep**.
-2. **Run it.** Double-click `install-vault.cmd` in Downloads. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. Then answer its questions:
+- **From the band's Google Drive (works when GitHub is blocked, for example behind a VPN):** download `LSD Vault.zip`, right-click it, choose **Extract All**, and double-click `install-vault.cmd` in the extracted folder. Updates come the same way: download the newest zip and run its `install-vault.cmd`. It switches the running Vault to the new version in seconds and asks nothing.
+- **From GitHub:** download https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd and double-click it. That Vault then updates itself every night.
+
+Then:
+
+1. If the browser warns about the file, choose **Keep**.
+2. **Run it.** If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. Then answer its questions:
    - Click **Yes** when Windows asks to allow changes. That's the tools installing.
    - Pick the drive for the recordings: the one with the most room. Press Enter to take the suggestion.
    - Press Enter (yes) to start the Vault with Windows, keep the PC awake, and install Tailscale.
@@ -29,12 +33,20 @@ The installer puts the Vault in `C:\LSD Vault`, adds an **LSD Vault** icon to th
 
 ### What the installer does
 
-`install-vault.cmd` installs Node.js, Git and ffmpeg with winget, then runs `git clone` into `C:\LSD Vault`. It then runs `tools\setup.mjs`, which:
+`install-vault.cmd` installs Node.js with winget, from nodejs.org.
+- **Next to the Vault's files (the Drive zip):** it copies them into `C:\LSD Vault`. Settings, recordings and ffmpeg there are never touched.
+- **On its own:** it installs Git and runs `git clone` into `C:\LSD Vault`.
+
+It then runs `tools\setup.mjs`, which:
+- removes Windows' "downloaded from the internet" marks, so starting at sign-in never stops on a security prompt;
+- downloads ffmpeg from gyan.dev (not GitHub) into `C:\LSD Vault\ffmpeg`;
 - writes `config.json`;
 - adds `Love Said Demeter Vault.cmd` to the Windows Startup folder;
 - sets the PC never to sleep while plugged in;
 - offers to install Tailscale;
-- starts the Vault through `start-vault.cmd`.
+- starts the Vault through `start-vault.cmd`. If it's already running, it drops `restart.flag`, and the Vault restarts onto the new files once nothing is uploading or processing.
+
+When the Vault is already set up, the installer keeps every earlier answer and asks nothing, so an update is just a double-click.
 
 To change settings by hand, edit `config.json`, for example:
    ```json
@@ -53,9 +65,9 @@ To change settings by hand, edit `config.json`, for example:
 
 Always start the Vault with `start-vault.cmd`, never by running `node` yourself: its window is what brings the Vault back after an update or a crash.
 
-### Updates install themselves
+### Updates install themselves (GitHub installs)
 
-Nobody has to do anything at the studio when the code changes.
+Nobody has to do anything at the studio when the code changes. (A Vault installed from the Drive zip updates from a newer zip instead, as described above. Settings → Updates says which kind it is.)
 
 - Every night at 4 AM (`updateHour` in `config.json`), the Vault checks GitHub for new code. If there is some, it waits until nothing is uploading or processing, then restarts itself on the new version. It takes a few seconds.
 - `start-vault.cmd` also gets the latest code every time it starts, so a restart of the PC picks up updates too.

@@ -106,7 +106,12 @@ export default function SettingsView(root) {
             ${u.lastCheck ? html`<dt>Last checked</dt><dd>${timeAgo(u.lastCheck)}${u.behind && !u.lastError ? ` · ${u.behind} waiting to install` : ''}</dd>` : ''}
           </dl>
           ${u.lastError ? html`<div class="notice warn" style="margin-top:12px">${icon('info', 16)}<span>${u.lastError}</span></div>` : ''}`
-        : html`<div class="notice">${icon('info', 16)}<span>This copy of the Vault wasn’t installed from GitHub, so it can’t update itself. The README explains how to install it with <span class="code">git clone</span>.</span></div>`}`.s;
+        : u.source === 'download'
+          ? html`<dl class="kv">
+              <dt>Installed</dt><dd>${c ? html`<span class="code">${c.commit}</span> from ${new Date(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}<br><span class="faint small">${c.subject}</span>` : 'Unknown'}</dd>
+              <dt>How to update</dt><dd>This Vault was installed from a download. To update it, download the newest Vault zip from the band’s Drive on the studio PC, extract it, and double-click <span class="code">install-vault.cmd</span> in it. Recordings, accounts and settings stay as they are.</dd>
+            </dl>`
+          : html`<div class="notice">${icon('info', 16)}<span>This copy of the Vault wasn’t installed with the installer, so it can’t tell which version it is or update itself. The README explains how to install it.</span></div>`}`.s;
   }
 
   // After an update the Vault restarts. Wait for it to come back on the new version, then reload this page.

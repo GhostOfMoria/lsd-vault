@@ -679,7 +679,7 @@ server.listen(config.port, config.host, async () => {
   lines.push(`  ffmpeg:         ${jobs.tools.ffmpeg ? 'found' : 'not installed (WAV files still get waveforms)'}`);
   const u = updater.state;
   lines.push(`  Version:        ${u.current ? `${u.current.commit} (${u.current.date.slice(0, 10)})` : VERSION}`);
-  lines.push(`  Updates:        ${!u.isClone ? 'off (not installed from GitHub)'
+  lines.push(`  Updates:        ${!u.isClone ? (u.source === 'download' ? 'by download: run install-vault.cmd from a newer Vault zip' : 'off (not installed from GitHub)')
     : !u.enabled ? 'off (autoUpdate is false in config.json)'
     : u.canRestart ? `checks GitHub every night at ${u.hour}:00 and installs on its own`
     : `checks every night at ${u.hour}:00, but installs only when started with start-vault.cmd`}`);

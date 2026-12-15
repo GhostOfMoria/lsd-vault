@@ -1,5 +1,6 @@
-// Step 3 of install-vault.cmd. Asks where recordings go, writes config.json, sets the Vault to start with
-// Windows, adds a desktop shortcut, keeps the PC awake, offers Tailscale, then starts the Vault and opens it.
+// Step 3 of install-vault.cmd. Clears Windows' downloaded-file marks, asks where recordings go, gets ffmpeg,
+// writes config.json, sets the Vault to start with Windows, adds a desktop shortcut, keeps the PC awake,
+// offers Tailscale, then starts the Vault (or restarts a running one onto the new files) and opens it.
 // Safe to run again: existing answers become the defaults and nothing is overwritten without asking.
 //
 // Keep console text plain ASCII: the Windows console garbles curly quotes.
@@ -100,9 +101,9 @@ function shellFolder(name, fallback) {
   return fallback;
 }
 
+const startupFile = () => path.join(shellFolder('Startup', path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup')), `${NAME}.cmd`);
 function startWithWindows() {
-  const dir = shellFolder('Startup', path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'));
-  const file = path.join(dir, `${NAME}.cmd`);
+  const file = startupFile();
   fs.writeFileSync(file, `@echo off\r\nrem Starts the Vault (minimized) when this person signs in to Windows. Made by install-vault.cmd.\r\nstart "${NAME}" /min "${START}"\r\n`);
   return file;
 }
@@ -132,6 +133,73 @@ function installTailscale() {
   } catch { return fs.existsSync(TAILSCALE); }
 }
 
+// ---------- ffmpeg ----------
+// Makes the hi-fi FLAC and 1080p copies. Downloaded from gyan.dev (the builder's own site), not GitHub,
+// so it works on networks where GitHub is blocked. It goes in <Vault>\ffmpeg, which updates never touch.
+const FFMPEG_URL = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip';
+const LOCAL_FF = path.join(ROOT, 'ffmpeg', 'bin');
+const onPath = cmd => { try { execFileSync('where', [cmd], { stdio: 'ignore', windowsHide: true }); return true; } catch { return false; } };
+
+async function downloadFfmpeg() {
+  const work = path.join(ROOT, 'ffmpeg-download');
+  fs.rmSync(work, { recursive: true, force: true });
+  fs.mkdirSync(work, { recursive: true });
+  const zip = path.join(work, 'ffmpeg.zip');
+  const res = await fetch(FFMPEG_URL);
+  if (!res.ok || !res.body) throw new Error(`download failed (${res.status})`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  const out = fs.createWriteStream(zip);
+  let got = 0, shown = 0;
+  for await (const chunk of res.body) {
+    got += chunk.length;
+    if (!out.write(chunk)) await new Promise(r => out.once('drain', r));
+    const pct = total ? Math.floor((got / total) * 10) : 0;
+    if (pct > shown) { shown = pct; process.stdout.write(` ${pct * 10}%`); }
+  }
+  await new Promise((r, j) => out.end(e => (e ? j(e) : r())));
+  console.log('');
+  // Windows' own tar can unzip. Name it fully: Git's tar, if it comes first on PATH, can't.
+  execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', work], { stdio: 'ignore', windowsHide: true });
+  const inner = fs.readdirSync(work).map(d => path.join(work, d, 'bin')).find(b => fs.existsSync(path.join(b, 'ffmpeg.exe')));
+  if (!inner) throw new Error('the download had no ffmpeg.exe in it');
+  fs.rmSync(path.dirname(LOCAL_FF), { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(LOCAL_FF), { recursive: true });
+  fs.renameSync(inner, LOCAL_FF);
+  fs.rmSync(work, { recursive: true, force: true });
+}
+
+// Returns the paths to put in config.json ('' means "use the one on PATH").
+async function setupFfmpeg(config) {
+  console.log('');
+  say('HI-FI COPIES (ffmpeg)', '');
+  const local = { ffmpegPath: path.join(LOCAL_FF, 'ffmpeg.exe'), ffprobePath: path.join(LOCAL_FF, 'ffprobe.exe') };
+  if (config.ffmpegPath && fs.existsSync(config.ffmpegPath)) { say('ffmpeg is ready.'); return { ffmpegPath: config.ffmpegPath, ffprobePath: config.ffprobePath }; }
+  if (fs.existsSync(local.ffmpegPath)) { say('ffmpeg is ready.'); return local; }
+  if (onPath('ffmpeg')) { say('ffmpeg is ready.'); return { ffmpegPath: '', ffprobePath: '' }; }
+  say('ffmpeg makes the lossless hi-fi copies for members, phone-friendly copies, and video clips.', 'Without it the Vault still works, but only WAV files get the full treatment.');
+  if (!(await yes('Download ffmpeg now? It is about 120 MB.'))) return { ffmpegPath: '', ffprobePath: '' };
+  try {
+    process.stdout.write('  Downloading:');
+    await downloadFfmpeg();
+    say('ffmpeg is ready.');
+    return local;
+  } catch (e) {
+    say(`ffmpeg did not download (${e.message}). Run this installer again later to retry.`);
+    return { ffmpegPath: '', ffprobePath: '' };
+  }
+}
+
+// ---------- files downloaded from the internet ----------
+// Windows marks downloaded files (a hidden "Zone.Identifier" stream). A marked start-vault.cmd can make
+// Windows ask "Do you want to run this file?" at every sign-in, with nobody there to answer. Remove the marks.
+function unblock(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) { if (!['.git', 'vault-data', 'node_modules'].includes(entry.name)) unblock(p); continue; }
+    try { fs.unlinkSync(`${p}:Zone.Identifier`); } catch { /* not marked */ }
+  }
+}
+
 // ---------- 3. start ----------
 const portInUse = port => new Promise(resolve => {
   const s = net.connect({ port, host: '127.0.0.1' });
@@ -142,6 +210,8 @@ const portInUse = port => new Promise(resolve => {
 const cmdStart = args => spawn('cmd.exe', [`/d /c start ${args}`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true }).unref();
 
 // ---------- run ----------
+unblock(ROOT);
+const fromGit = fs.existsSync(path.join(ROOT, '.git'));
 let config = {};
 if (fs.existsSync(CONFIG)) {
   try { config = JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch {
@@ -151,33 +221,42 @@ if (fs.existsSync(CONFIG)) {
 }
 const port = Number(process.env.VAULT_PORT) || Number(config.port) || 8484; // VAULT_PORT also overrides it in the server
 const currentLib = config.libraryPath && !config.libraryPath.startsWith('.') ? config.libraryPath : null;
+// Already set up before: this run installs an update. Keep every earlier answer and ask nothing new,
+// so an update is just "double-click, press a key".
+const updating = !!currentLib;
+if (updating) { console.log(''); say('UPDATING THE VAULT', '', `Keeping your settings. Recordings stay in ${currentLib}`); }
 
-const libraryPath = await chooseLibrary(currentLib);
+const libraryPath = updating ? currentLib : await chooseLibrary(currentLib);
+const ff = await setupFfmpeg(config);
 config = {
   port: 8484, ffmpegPath: '', ffprobePath: '', secureCookies: false, autoUpdate: true, updateHour: 4,
   ...config,
+  ...ff,
   host: '0.0.0.0', // band members' phones and laptops can reach it (studio network and Tailscale)
   libraryPath
 };
 fs.writeFileSync(CONFIG, JSON.stringify(config, null, 2) + '\n');
 
-console.log('');
-say('STARTING WITH THE PC', '');
-say('The Vault should run whenever this PC is on, so the band can always reach it.');
-if (await yes('Start the Vault automatically when you sign in to Windows? (recommended)')) {
-  startWithWindows();
-  say('Done. Tip: keep this PC signed in, or set Windows to sign in automatically.');
-}
-console.log('');
-if (await yes('Keep this PC from going to sleep while it is plugged in? (recommended)')) {
-  say(stayAwake() ? 'Done. The screen can still turn off.' : 'That did not work. Set Sleep to "Never" in Settings > System > Power.');
+if (!updating) {
+  console.log('');
+  say('STARTING WITH THE PC', '');
+  say('The Vault should run whenever this PC is on, so the band can always reach it.');
+  if (await yes('Start the Vault automatically when you sign in to Windows? (recommended)')) {
+    startWithWindows();
+    say('Done. Tip: keep this PC signed in, or set Windows to sign in automatically.');
+  }
+  console.log('');
+  if (await yes('Keep this PC from going to sleep while it is plugged in? (recommended)')) {
+    say(stayAwake() ? 'Done. The screen can still turn off.' : 'That did not work. Set Sleep to "Never" in Settings > System > Power.');
+  }
+} else if (fs.existsSync(startupFile())) {
+  startWithWindows(); // refresh it, in case the Vault folder moved
 }
 desktopShortcut(port);
 
-console.log('');
-say('LISTENING FROM HOME', '');
-if (fs.existsSync(TAILSCALE)) say('Tailscale is already installed.');
-else {
+if (!updating && !fs.existsSync(TAILSCALE)) {
+  console.log('');
+  say('LISTENING FROM HOME', '');
   say('Tailscale is a free private network so band members can reach the Vault from anywhere.', 'Only people you invite can join. Nothing is opened to the internet.');
   if (await yes('Install Tailscale now?')) {
     say('Installing Tailscale...');
@@ -188,8 +267,18 @@ rl.close();
 
 console.log('');
 say('STARTING THE VAULT', '');
-if (await portInUse(port)) say('The Vault is already running. It picks up the new version tonight on its own.');
-else {
+if (await portInUse(port)) {
+  // Already running: ask it to restart onto the files just installed. server/updater.js watches for
+  // this file and restarts as soon as nothing is uploading or processing.
+  fs.writeFileSync(path.join(ROOT, 'restart.flag'), new Date().toISOString());
+  say('The Vault is running. Asking it to restart on the new version...');
+  let down = false, back = false;
+  for (let i = 0; i < 60 && !down; i++) { await sleep(500); down = !(await portInUse(port)); }
+  for (let i = 0; i < 60 && down && !back; i++) { await sleep(500); back = await portInUse(port); }
+  say(back ? 'Done. The Vault is running the new version.'
+    : down ? `The Vault stopped but hasn't come back yet. Look at its window, or open http://localhost:${port} in a minute.`
+    : 'The Vault is busy with an upload or processing. It switches to the new version by itself when that finishes.');
+} else {
   cmdStart(`"${NAME}" "${START}"`);
   say('If Windows Security asks about Node.js, tick "Private networks" and click "Allow".');
   let up = false;
@@ -199,15 +288,23 @@ else {
 }
 
 console.log('');
-say('ALL SET', '');
+say(updating ? 'UPDATE FINISHED' : 'ALL SET', '');
 say(`The Vault is installed in ${ROOT}`);
 say(`Recordings go in ${libraryPath}`);
-say('');
-say('What to do now:');
-say('  1. In the browser window that opened, create your account. You become an infrastructure member.');
-say('  2. In Settings, add each band member with their email and a starting password.');
-say('  3. Sign in to Tailscale and invite the band (see "How to get into the Vault").');
+if (!updating) {
+  say('');
+  say('What to do now:');
+  say('  1. In the browser window that opened, create your account. You become an infrastructure member.');
+  say('  2. In Settings, add each band member with their email and a starting password.');
+  say('  3. Sign in to Tailscale and invite the band (see "How to get into the Vault").');
+}
 say('');
 say('Open the Vault any time with the "LSD Vault" icon on the desktop.');
-say('Updates install themselves every night. You never need to run this again,');
-say('but running it again is safe: it keeps your settings and recordings.');
+if (!fromGit) say('You can delete the downloaded zip and its folder now.');
+if (fromGit) {
+  say('Updates install themselves every night. You never need to run this again,');
+  say('but running it again is safe: it keeps your settings and recordings.');
+} else {
+  say('To update: download the newest Vault zip from the band\'s Drive, extract it,');
+  say('and double-click install-vault.cmd in it. Your settings and recordings are kept.');
+}

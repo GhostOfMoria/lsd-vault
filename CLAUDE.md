@@ -18,22 +18,27 @@ There is no outside developer. The band builds and runs this with Claude Code. N
 - Fan app: a web app first (installable), no native apps yet.
 - Live shows: phone cameras plus the band's audio interface. Fans watch in the app with live chat while the same stream goes to YouTube and others. Not built yet.
 - Roles: every band member is an admin of content. Two **infrastructure** members manage accounts and the studio PC.
-- The user works remotely: they can't touch the studio PC. They develop on their own PC and ship through GitHub.
+- The user works remotely: they can't touch the studio PC. They develop on their own PC, push to GitHub, and hand the studio a Drive zip (see below).
 
 ## Installing on the studio PC
 
-The bandmate at the studio doesn't use the command line. They download the installer from https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd and double-click it.
-- The download is the `install-vault.cmd` asset on the latest GitHub release (tag `installer`). **Whenever `install-vault.cmd` changes, re-upload it:** `gh release upload installer install-vault.cmd --clobber`. `tools/setup.mjs` needs no re-upload: the installer clones the latest `main`.
-- It installs Node.js, Git and ffmpeg with winget, then runs `git clone` into `C:\LSD Vault`. The repository is public, so no GitHub account or sign-in is needed, here or for the nightly updates.
-- It then runs `tools/setup.mjs`, which:
+The bandmate at the studio doesn't use the command line, and GitHub blocks their network ("Access is temporarily restricted", likely their VPN). The band doesn't want to drop the VPN. So the studio PC is installed and updated **from a zip on the band's Google Drive**; GitHub is the fallback route.
+
+`install-vault.cmd` works both ways:
+- **Drive zip (files mode):** the installer sits next to `server\index.js`. It robocopies the files into `C:\LSD Vault`, skipping `config.json`, `restart.flag`, `vault-data`, `.git`, `ffmpeg` and `ffmpeg-download`. No Git, no GitHub. If it was opened from inside the zip without extracting (it then runs from `%TEMP%`), it explains how to extract and stops.
+- **GitHub (standalone):** the `install-vault.cmd` asset on the GitHub release (tag `installer`, https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd). It installs Git and runs `git clone`. The repository is public, so no sign-in is needed. **Whenever `install-vault.cmd` changes, re-upload it:** `gh release upload installer install-vault.cmd --clobber`.
+
+Both run Node.js through winget (from nodejs.org, which isn't blocked). Git and ffmpeg via winget come from GitHub, so they're avoided in files mode. Then `tools/setup.mjs`:
+  - removes the `Zone.Identifier` (downloaded-from-internet) marks under the Vault folder, so the Startup launch never stops on a security prompt;
   - asks which drive holds the recordings;
+  - downloads ffmpeg essentials from gyan.dev into `<Vault>\ffmpeg\bin` (Windows' own `tar.exe` unzips it) and sets `ffmpegPath` and `ffprobePath`;
   - writes `config.json` with `host 0.0.0.0`;
   - adds a Startup-folder entry that starts `start-vault.cmd` minimized at sign-in;
   - turns off sleep on AC power;
   - offers Tailscale;
   - adds a desktop `LSD Vault.url`;
-  - starts the Vault and opens the browser.
-- It's safe to re-run: steps already done are skipped and existing answers are kept.
+  - starts the Vault and opens the browser. If the Vault is already running, it writes `restart.flag`. `server/updater.js` polls for that flag every 3 s and restarts (exit 75) once idle, and `start-vault.cmd` brings it back on the new files.
+- When `config.json` already has a library, the run counts as an **update**: no questions, just copy, then restart. It's safe to re-run.
 - Test it without touching the PC: set `VAULT_SETUP_TEST=<scratch folder>` (shortcuts go there; no winget, powercfg or browser), `VAULT_INSTALL_DIR`, `VAULT_REPO` (a local bare repo) and `VAULT_PORT`, then pipe the answers in.
 
 ## How code reaches the studio PC
@@ -47,6 +52,11 @@ The bandmate at the studio doesn't use the command line. They download the insta
    - Infrastructure members can press **Settings → Updates → Check now** to install right away. The page reloads on the new version.
    - Git runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` so an unattended PC never waits on a sign-in window. None is needed while the repository is public. If it ever goes private again, the studio PC needs a GitHub sign-in stored by Git Credential Manager.
 4. Updates never touch recordings, accounts or settings: they live in the library folder and `config.json`, both outside git.
+5. **For the Drive-installed studio PC** (the current setup), after pushing:
+   - Run `node tools/make-package.mjs`. It makes `LSD Vault.zip` on the Desktop from the last commit (`git archive`), with `version.json` and `START HERE.txt`, and refuses if there are uncommitted changes.
+   - Tell the user to upload it to the band's Drive with **Manage versions → Upload new version**, so the shared link stays the same.
+   - The bandmate downloads it, extracts it, and double-clicks `install-vault.cmd`.
+   - Settings → Updates shows the installed version (from `version.json`) and explains this.
 
 Pushes go straight to the band's live system, so run the checks below before every push and never push code that fails to start.
 - If broken code does get out, the Vault crash-loops. Every 30 s it pulls again, so a pushed fix takes over within about 30 s. This was tested.
@@ -55,7 +65,9 @@ Pushes go straight to the band's live system, so run the checks below before eve
 ## Running and checking
 
 - Node.js 22 or newer, ES modules, **no npm dependencies**. Keep it that way: the studio PC runs straight from a `git clone`, with no install or build step.
-- ffmpeg is optional. Without it WAV files still get waveforms, clips and previews. ffmpeg isn't installed on the user's PC, so FLAC, 1080p and video processing are untested here.
+- ffmpeg is optional. Without it WAV files still get waveforms, clips and previews. ffmpeg isn't installed on the user's PC; to test with it, point `ffmpegPath` at a copy (e.g. from gyan.dev).
+  - Tested with it: 24-bit/48 kHz WAV gives a 24-bit FLAC hi-fi copy, a 256k AAC standard copy and an AAC preview.
+  - Still untested: video (1080p copies, posters, video clips) and real phone footage.
 - Run a second instance for tests: set `VAULT_PORT` and `VAULT_LIBRARY` (e.g. a scratch folder). First-time setup only works from localhost.
 - Before pushing:
   - `node --check` every changed JS file.
@@ -72,7 +84,8 @@ Pushes go straight to the band's live system, so run the checks below before eve
 - `server/jobs.js`: one-at-a-time ffmpeg queue (`process`, `clip`, `preview`). Queued jobs resume after a restart.
 - `server/theme.js`: the fan app's design. Font allowlists grouped by style, palettes, sections, defaults, `sanitizeTheme`.
 - `server/updater.js`: the nightly self-update.
-- `install-vault.cmd` + `tools/setup.mjs`: the double-click installer for the studio PC.
+- `install-vault.cmd` + `tools/setup.mjs`: the double-click installer and updater for the studio PC.
+- `tools/make-package.mjs`: builds the Drive zip.
 - `start-vault.cmd`: the launcher loop (pull, run, restart on 75, retry after crashes). It adds the usual Node.js and Git folders to PATH in case PATH is stale.
 - `server/util.js`: helpers. `guessDate()` reads the recording date from file or folder names (YYYY-MM-DD, then M-D-YY(YY), then month names; US day-month order).
 - `public/js/`: the Vault UI. Plain ES modules, hash routing, no build step.
@@ -122,4 +135,5 @@ The band isn't technical. In the UI, docs and messages: short sentences, plain w
 - Fan app prototype canvas: https://claude.ai/artifact/Qy6fq8iLo9thbG6hx1Y6Zz
 - Band instructions, "How to get into the Vault": https://claude.ai/artifact/2vh4XtgbkaiYamvEHF18Ej
 - GitHub repository (public): https://github.com/GhostOfMoria/lsd-vault
-- Installer download: https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd
+- Installer download (GitHub route): https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd
+- Drive zip: `LSD Vault.zip` in the band's Google Drive (link held by the user).
