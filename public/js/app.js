@@ -1,7 +1,7 @@
 // Vault app shell: sign-in, sidebar, routing, drag-and-drop anywhere, and the listening bar.
-import { html, icon, toast, $, $$, fmtBytes, initials } from './ui.js';
+import { html, icon, toast, $, $$, fmtBytes, initials, go } from './ui.js';
 import { store, api, refreshItems, refreshPosts, refreshSystem, startSync } from './store.js';
-import { player, renderBar, bindBar } from './player.js';
+import { player, renderBar, bindBar, restorePlayer } from './player.js';
 import { uploads, entriesFromDrop } from './uploads.js';
 import LibraryView from './views/library.js';
 import ItemView from './views/item.js';
@@ -27,6 +27,17 @@ async function boot() {
   store.me = me.user;
   await Promise.all([refreshItems(), refreshPosts(), refreshSystem()]);
   renderShell();
+  restorePlayer();
+  // Links inside the Vault switch screens in place (see go() in ui.js). Back and Forward still work.
+  document.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest('a[href^="#/"]');
+    if (!a || a.target) return;
+    e.preventDefault();
+    go(a.getAttribute('href'));
+  });
+  window.addEventListener('vault:route', route);
+  window.addEventListener('popstate', route);
   window.addEventListener('hashchange', route);
   route();
   startSync();
@@ -102,7 +113,7 @@ function renderShell() {
   <div class="drop-overlay" id="dropOverlay" hidden><div><b>Drop to add to the Vault</b><span class="muted">Files and folders. Everything stays private to the band.</span></div></div>`.s;
   bindBar();
   renderBar();
-  $('#logout').addEventListener('click', async () => { await api('POST', '/api/logout').catch(() => {}); location.reload(); });
+  $('#logout').addEventListener('click', async () => { await api('POST', '/api/logout').catch(() => {}); sessionStorage.removeItem('vault.nowPlaying'); location.reload(); });
   updateSide();
   store.subscribe(updateSide);
   uploads.on(updateSide);
@@ -146,7 +157,7 @@ function bindGlobalDrop() {
     if (e.defaultPrevented && e.target.closest?.('.dropzone, .logo-drop')) return;
     const entries = await entriesFromDrop(e.dataTransfer);
     uploads.add(entries);
-    if (!location.hash.startsWith('#/upload')) location.hash = '#/upload';
+    if (!location.hash.startsWith('#/upload')) go('#/upload');
   });
 }
 
@@ -157,7 +168,11 @@ function parseHash() {
   return { name: VIEWS[name] ? name : 'library', id: id ? decodeURIComponent(id) : null, query: new URLSearchParams(query) };
 }
 
+let routed = null;
 function route() {
+  // Back/Forward fires both popstate and hashchange: draw the screen once.
+  if (current && location.hash === routed) return;
+  routed = location.hash;
   const r = parseHash();
   if (current?.destroy) current.destroy();
   current = null;

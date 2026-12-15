@@ -1,5 +1,5 @@
 // One recording: listen, mark moments, edit details, cut clips, publish.
-import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
+import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, go, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
 import { store, api, putItem, patchItem, syncSoon, refreshPosts, refreshItems } from '../store.js';
 import { player } from '../player.js';
 
@@ -281,7 +281,7 @@ export default function ItemView(root, route) {
     try {
       let id = b.dataset.post;
       if (!id) { const { post } = await api('POST', '/api/posts', { itemId: item.id, platform: b.dataset.pf }); id = post.id; await refreshPosts(); }
-      location.hash = `#/publish?post=${id}`;
+      go(`#/publish?post=${id}`);
     } catch (err) { toast(err.message, 'err'); }
   });
 
@@ -396,7 +396,7 @@ export default function ItemView(root, route) {
         store.items = store.items.filter(i => i.id !== item.id);
         store.emit('items');
         toast('Moved to the trash.');
-        location.hash = '#/library';
+        go('#/library');
       } catch (err) { toast(err.message, 'err'); }
     }
   });

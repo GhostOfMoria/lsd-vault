@@ -1,5 +1,5 @@
 // The listening bar at the bottom of the Vault. Audio only; videos play on their own page.
-import { html, icon, fmtTime, fmtDate, CATEGORIES, $ } from './ui.js';
+import { html, icon, fmtTime, fmtDate, CATEGORIES, $, go } from './ui.js';
 import { store, patchItem } from './store.js';
 
 const audio = new Audio();
@@ -17,7 +17,7 @@ export const player = {
 
   play(item, { at = null, queue = null } = {}) {
     if (!item) return;
-    if (item.kind === 'video') { location.hash = `#/item/${item.id}?play=1`; return; }
+    if (item.kind === 'video') { go(`#/item/${item.id}?play=1`); return; }
     if (this.item?.id !== item.id) {
       this.item = item;
       audio.src = `/media/${item.id}/play?q=${this.quality}`;
@@ -72,6 +72,34 @@ audio.addEventListener('error', () => {
   document.dispatchEvent(new CustomEvent('vault:toast', { detail: { msg: 'This file can’t play in the browser yet. Installing ffmpeg on the studio PC makes a playable copy.', kind: 'err' } }));
 });
 audio.volume = Number(localStorage.getItem('vault.volume') ?? 0.9);
+
+// Remember what's playing and where, so if the page ever reloads (phones sometimes do this on their own)
+// the bar comes back on the same recording at the same spot.
+const NOW = 'vault.nowPlaying';
+let lastSave = 0;
+function remember(force) {
+  if (!player.item || (!force && Date.now() - lastSave < 2000)) return;
+  lastSave = Date.now();
+  try { sessionStorage.setItem(NOW, JSON.stringify({ id: player.item.id, t: player.time, queue: player.queue, playing: player.playing })); } catch { /* storage full or blocked */ }
+}
+audio.addEventListener('timeupdate', () => remember(false));
+for (const ev of ['play', 'pause', 'seeked']) audio.addEventListener(ev, () => remember(true));
+window.addEventListener('pagehide', () => remember(true));
+
+export function restorePlayer() {
+  let s = null;
+  try { s = JSON.parse(sessionStorage.getItem(NOW)); } catch { /* nothing saved */ }
+  const item = s && store.byId(s.id);
+  if (!item || item.kind !== 'audio' || player.item) return;
+  player.item = item;
+  player.queue = (s.queue || []).filter(id => store.byId(id));
+  audio.src = `/media/${item.id}/play?q=${player.quality}`;
+  seekWhenReady(Math.max(0, Number(s.t) || 0));
+  renderBar();
+  setSession();
+  // Phones usually need a tap before music can start; if so, it waits at the same spot.
+  if (s.playing) audio.play().catch(() => {});
+}
 // A video starting elsewhere pauses the bar.
 document.addEventListener('vault:video-start', () => audio.pause());
 
