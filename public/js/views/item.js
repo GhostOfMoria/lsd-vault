@@ -89,17 +89,28 @@ export default function ItemView(root, route) {
   const wave = $('#wave', root);
   const canvas = wave?.querySelector('canvas');
 
+  let selected = null;  // the moment picked on the waveform, the bar or the list
+  let marksKey = '';    // the markers are only rebuilt when the moments change, not on every tick
   function paint() {
     if (!canvas || wave.hidden) return;
     const len = length();
     drawWave(canvas, peaks, { progress: len ? now() / len : 0 });
-    wave.querySelectorAll('.mk').forEach(m => m.remove());
-    if (len) for (const m of item.moments) {
-      const mk = document.createElement('span');
-      mk.className = 'mk';
-      mk.style.left = `${(m.t / len) * 100}%`;
-      mk.title = `${fmtTime(m.t)}  ${m.text}`;
-      wave.append(mk);
+    const key = `${Math.round(len)}|${selected}|${item.moments.map(m => `${m.id}@${m.t}`).join(',')}`;
+    if (key !== marksKey) {
+      marksKey = key;
+      wave.querySelectorAll('.mk').forEach(m => m.remove());
+      if (len) for (const m of item.moments) {
+        if (m.t > len) continue;
+        const mk = document.createElement('button');
+        mk.type = 'button';
+        mk.tabIndex = -1;  // the list below has the same jumps for the keyboard
+        mk.className = m.id === selected ? 'mk on' : 'mk';
+        mk.dataset.mk = m.id;
+        mk.style.left = `${(m.t / len) * 100}%`;
+        mk.title = `${fmtTime(m.t)}  ${m.text}`;
+        mk.setAttribute('aria-label', `Moment at ${fmtTime(m.t)}: ${m.text}`);
+        wave.append(mk);
+      }
     }
     if (!isVideo) { wave.setAttribute('aria-valuemax', String(Math.round(len))); wave.setAttribute('aria-valuenow', String(Math.round(now()))); wave.setAttribute('aria-valuetext', `${fmtTime(now())} of ${fmtTime(len)}`); }
   }
@@ -118,8 +129,33 @@ export default function ItemView(root, route) {
     if (isVideo) { if (video) video.currentTime = t; return; }
     if (isCurrent()) player.seek(t); else player.play(item, { at: t });
   }
+  // Picking a moment jumps to it and highlights its note in the list.
+  function selectMoment(id, { seek = true } = {}) {
+    const m = item.moments.find(x => x.id === id);
+    if (!m) return;
+    selected = id;
+    if (seek) seekTo(m.t);
+    let row = null;
+    for (const el of root.querySelectorAll('.moment')) {
+      const on = el.dataset.id === id;
+      el.classList.toggle('on', on);
+      el.classList.remove('flash');
+      if (on) row = el;
+    }
+    if (row) {
+      void row.offsetWidth;  // restart the flash animation
+      row.classList.add('flash');
+      row.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+    paint();
+  }
+  const onBarMoment = e => { if (e.detail.itemId === item.id) selectMoment(e.detail.momentId, { seek: false }); };
+  document.addEventListener('vault:moment', onBarMoment);
+
   if (wave) {
     wave.addEventListener('click', e => {
+      const mk = e.target.closest('.mk');
+      if (mk) return selectMoment(mk.dataset.mk);
       const r = wave.getBoundingClientRect();
       const len = length();
       if (len) seekTo(((e.clientX - r.left) / r.width) * len);
@@ -157,7 +193,7 @@ export default function ItemView(root, route) {
 
   // ---------- moments ----------
   function renderMoments() {
-    $('#moments', root).innerHTML = item.moments.length ? html`${item.moments.map(m => html`<div class="moment">
+    $('#moments', root).innerHTML = item.moments.length ? html`${item.moments.map(m => html`<div class="moment ${m.id === selected ? 'on' : ''}" data-id="${m.id}">
       <button class="at num" data-seek="${m.t}" aria-label="Jump to ${fmtTime(m.t)}">${fmtTime(m.t)}</button>
       <span>${m.text}<span class="by">${m.byName}</span></span>
       <button class="icon-btn" data-del-moment="${m.id}" aria-label="Delete this moment">${icon('x', 15)}</button>
@@ -345,7 +381,7 @@ export default function ItemView(root, route) {
 
   root.addEventListener('click', async e => {
     const s = e.target.closest('[data-seek]');
-    if (s) seekTo(Number(s.dataset.seek));
+    if (s) { const mo = s.closest('.moment[data-id]'); if (mo) selectMoment(mo.dataset.id); else seekTo(Number(s.dataset.seek)); }
     const d = e.target.closest('[data-del-moment]');
     if (d) {
       try { const { item: it } = await api('DELETE', `/api/items/${item.id}/moments/${d.dataset.delMoment}`); item = it; putItem(it); renderMoments(); paint(); }
@@ -379,6 +415,7 @@ export default function ItemView(root, route) {
     destroy() {
       unplay(); unsub(); ro.disconnect();
       document.removeEventListener('vault:audio-start', pauseVideo);
+      document.removeEventListener('vault:moment', onBarMoment);
       if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
     }
   };

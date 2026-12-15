@@ -174,6 +174,25 @@ input[type="color"] { width: 38px; height: 38px; border: 1px solid var(--line-2)
 .lrow .tags { display: flex; gap: 4px; justify-content: flex-end; }
 .lrow .dur { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
 .lrow .where { display: flex; justify-content: flex-end; }
+.lrow .s-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lrow .s-dur { display: none; }
+/* Recent uploads, pinned above the folders */
+.recent { margin-bottom: 18px; padding: 10px 8px 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.recent .day-head { border-bottom: 0; padding-bottom: 4px; }
+.recent .day-head h2 { display: flex; align-items: center; gap: 7px; }
+.recent .day-head svg { color: var(--accent); }
+.recent .lrow:hover, .recent .lrow.playing { background: var(--panel-2); }
+/* Month folders */
+.month { margin-bottom: 10px; border-radius: 14px; }
+.month > summary { display: flex; align-items: baseline; gap: 10px; padding: 10px 8px; cursor: pointer; list-style: none; border-radius: 10px; }
+.month > summary::-webkit-details-marker { display: none; }
+.month > summary::before { content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 3px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.month[open] > summary::before { transform: rotate(45deg); }
+.month > summary:hover { background: var(--panel); }
+.m-name { font-weight: 650; font-size: 16px; }
+.m-meta { color: var(--faint); font-size: 12.5px; }
+.month .day { margin: 4px 0 16px; }
+.month .day:last-child { margin-bottom: 8px; }
 .empty { text-align: center; padding: 70px 20px; border: 1.5px dashed var(--line-2); border-radius: 18px; color: var(--muted); }
 .empty h2 { font-size: 20px; color: var(--text); margin: 14px 0 6px; }
 .empty p { max-width: 460px; margin: 0 auto 18px; }
@@ -194,8 +213,13 @@ input[type="color"] { width: 38px; height: 38px; border: 1px solid var(--line-2)
 .stage video { width: 100%; max-height: 62vh; border-radius: 12px; background: #000; display: block; }
 .wave-wrap { position: relative; height: 128px; cursor: pointer; border-radius: 10px; }
 .wave-wrap canvas { width: 100%; height: 100%; display: block; }
-.wave-wrap .mk { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--violet); opacity: 0.85; pointer-events: none; }
-.wave-wrap .mk::before { content: ""; position: absolute; top: -4px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--violet); }
+/* A moment on the waveform: a thin line with a dot on top. The button is wider than it looks, so it's easy to tap. */
+.wave-wrap .mk { position: absolute; top: -8px; bottom: 0; width: 24px; margin-left: -12px; padding: 0; border: 0; background: none; cursor: pointer; }
+.wave-wrap .mk::before { content: ""; position: absolute; top: 8px; bottom: 0; left: 11px; width: 2px; background: var(--violet); opacity: 0.6; }
+.wave-wrap .mk::after { content: ""; position: absolute; top: 3px; left: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 0 2px var(--panel); transition: transform .12s; }
+.wave-wrap .mk:hover::after { transform: scale(1.25); }
+.wave-wrap .mk.on::before { opacity: 1; }
+.wave-wrap .mk.on::after { background: var(--accent); transform: scale(1.35); }
 .stage .controls { display: flex; align-items: center; gap: 14px; margin-top: 16px; flex-wrap: wrap; }
 .stage .time { font-variant-numeric: tabular-nums; color: var(--muted); }
 .stage .time b { color: var(--text); font-weight: 600; }
@@ -205,6 +229,12 @@ input[type="color"] { width: 38px; height: 38px; border: 1px solid var(--line-2)
 .moment { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 4px; border-top: 1px solid var(--line); }
 .moment .at { font-family: var(--mono); font-size: 12.5px; color: var(--violet); background: var(--violet-soft); border: 0; border-radius: 6px; height: 26px; cursor: pointer; }
 .moment .by { color: var(--faint); font-size: 12px; margin-left: 6px; }
+.moment { border-radius: 8px; transition: background .2s; }
+.moment.on { background: var(--violet-soft); box-shadow: inset 3px 0 0 var(--violet); }
+.moment.on .at { background: var(--violet); color: var(--bg); }
+.moment.flash { animation: moment-flash 1.2s ease-out; }
+@keyframes moment-flash { 0% { background: rgba(191, 162, 255, 0.4); } }
+@media (prefers-reduced-motion: reduce) { .moment.flash { animation: none; } }
 .access { display: grid; gap: 6px; }
 .access label { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line); cursor: pointer; align-items: start; }
 .access label:hover { border-color: var(--line-2); background: var(--panel-2); }
@@ -347,13 +377,27 @@ pre.code { display: block; padding: 10px 12px; white-space: pre-wrap; margin: 8p
 .pl-now .tx { min-width: 0; }
 .pl-now a { display: block; font-weight: 650; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-now a:hover { text-decoration: underline; }
-.pl-now span { display: block; color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-mid { display: grid; gap: 4px; justify-items: center; }
 .pl-btns { display: flex; align-items: center; gap: 8px; }
 .pl-btns .play-btn { width: 40px; height: 40px; background: var(--text); color: var(--bg); }
 .pl-btns .play-btn:hover { background: var(--accent); color: var(--accent-ink); }
 .pl-seek { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 10px; align-items: center; width: 100%; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.pl-seek span:first-child { text-align: right; }
+.pl-seek > span:first-child { text-align: right; }
+.pl-sub, .pl-note { display: block; color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-now .pl-note { color: var(--violet); }
+.tx.noting .pl-sub { display: none; }
+/* Position bar: the visible line is thin, but the whole 26px strip takes taps and drags. */
+.pl-track { --p: 0; position: relative; height: 26px; cursor: pointer; touch-action: none; border-radius: 6px; outline-offset: 2px; }
+.pl-rail { position: absolute; left: 0; right: 0; top: 11px; height: 4px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
+.pl-fill { display: block; height: 100%; width: calc(var(--p) * 100%); background: var(--accent); }
+.pl-head { position: absolute; top: 6px; left: calc(var(--p) * 100%); width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); pointer-events: none; transition: transform .1s; }
+.pl-track:hover .pl-head, .pl-track:focus-visible .pl-head { transform: scale(1.15); }
+.pl-track.dragging .pl-head { transform: scale(1.4); background: var(--accent); }
+.pl-dots { position: absolute; inset: 0; pointer-events: none; }
+.pl-dot { position: absolute; top: 3px; width: 20px; height: 20px; margin-left: -10px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+.pl-dot::after { content: ""; position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 0 2px var(--side); }
+.pl-dot:hover::after { transform: scale(1.3); }
+.pl-track.dragging .pl-dot { pointer-events: none; }
 .pl-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .pl-right input[type="range"] { width: 96px; }
 .pl-right select { width: auto; height: 30px; font-size: 12.5px; border-radius: 8px; }
@@ -392,14 +436,39 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2
   .brand span, .nav-label, .side-foot, .nav .count { display: none; }
   .nav { display: flex; gap: 2px; }
   .nav a { padding: 8px 10px; white-space: nowrap; }
-  .player { grid-column: 1; grid-template-columns: minmax(0, 1fr) auto; }
+  /* Player: title and buttons on top, the position bar across the full width below. */
+  .player { grid-column: 1; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; padding: 8px 14px 4px; min-height: 0; }
   .pl-right { display: none; }
-  .pl-mid { justify-items: end; }
-  .pl-seek { display: none; }
+  .pl-mid { display: contents; }
+  .pl-btns { gap: 2px; }
+  .pl-art { width: 38px; height: 38px; }
+  .pl-seek { grid-column: 1 / -1; grid-template-columns: 42px minmax(0, 1fr) 42px; gap: 8px; font-size: 11px; }
   main#view { padding: 20px 16px 40px; }
   .design-bar { margin: -20px -16px 18px; padding: 12px 16px; top: -20px; }
-  .lrow { grid-template-columns: 36px minmax(0, 1fr) auto; }
-  .lrow .tags, .lrow .dur { display: none; }
+  /* Library: compact rows, folders, less chrome above the list. */
+  .library .page-head { margin-bottom: 12px; }
+  .library .page-head p { display: none; }
+  .library .stats { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; }
+  .library .stat { flex: none; display: flex; align-items: baseline; gap: 5px; padding: 5px 10px; border-radius: 9px; }
+  .library .stat b { display: inline; font-size: 14px; }
+  .library .stat span { font-size: 12px; }
+  .library .toolbar { gap: 6px; margin-bottom: 14px; }
+  .library .toolbar .search { flex: 1 1 100%; max-width: none; }
+  .library .toolbar select { flex: 1 1 0; min-width: 0; }
+  .lrow { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; padding: 6px 4px; }
+  .lrow .play-btn { width: 30px; height: 30px; }
+  .lrow .t { font-size: 14px; }
+  .lrow .s { font-size: 12px; }
+  .lrow .tags, .lrow .dur, .lrow .s-file, .lrow .where.quiet { display: none; }
+  .lrow .s-dur { display: inline; }
+  .month { margin-bottom: 4px; }
+  .month > summary { flex-wrap: wrap; row-gap: 0; padding: 9px 4px; }
+  .m-name { font-size: 15px; }
+  .m-meta { font-size: 12px; }
+  .month .day { margin: 2px 0 12px; }
+  .day-head { padding: 0 4px 5px; }
+  .day-head h2 { font-size: 13px; }
+  .recent { padding: 8px 4px 4px; margin-bottom: 12px; }
   .stats, .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .uprow { grid-template-columns: minmax(0, 1fr) 36px; }
   .uprow .bar, .uprow .st { grid-column: 1 / -1; text-align: left; }

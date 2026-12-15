@@ -1,15 +1,21 @@
 // Library: everything the band has recorded, grouped by recording date.
-import { html, icon, $, fmtTime, fmtDate, fmtLength, accessPill, CATEGORIES } from '../ui.js';
+import { html, icon, $, fmtTime, fmtDate, fmtLength, timeAgo, accessPill, CATEGORIES } from '../ui.js';
 import { store } from '../store.js';
 import { player } from '../player.js';
+
+const narrow = () => matchMedia('(max-width: 820px)').matches;
+const monthName = ym => new Date(`${ym}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
 const saved = () => { try { return JSON.parse(sessionStorage.getItem('vault.filters')) || {}; } catch { return {}; } };
 
 export default function LibraryView(root) {
   const f = { q: '', kind: 'all', where: 'all', category: 'all', year: 'all', ...saved() };
   const save = () => sessionStorage.setItem('vault.filters', JSON.stringify(f));
+  const folders = (() => { try { return JSON.parse(sessionStorage.getItem('vault.folders')) || {}; } catch { return {}; } })();
+  const shown = {};  // how each folder was last drawn
+  let recent = [];
 
-  root.innerHTML = html`<div class="page">
+  root.innerHTML = html`<div class="page library">
     <div class="page-head">
       <div><h1>Library</h1><p>Every recording the band has added. Everything is private to the band until you put it on the fan app.</p></div>
       <a class="btn primary" href="#/upload">${icon('upload', 16)} Add recordings</a>
@@ -84,18 +90,49 @@ export default function LibraryView(root) {
       list.innerHTML = html`<div class="empty"><h2>Nothing matches</h2><p>Try another search or clear the filters.</p><button class="btn" id="clear">Clear filters</button></div>`.s;
       return;
     }
-    const days = new Map();
-    for (const i of rows) { if (!days.has(i.recordedOn)) days.set(i.recordedOn, []); days.get(i.recordedOn).push(i); }
-    list.innerHTML = html`${[...days].map(([day, its]) => html`<section class="day">
-      <div class="day-head"><h2>${fmtDate(day)}</h2><span>${its.length} ${its.length === 1 ? 'recording' : 'recordings'}${its.some(x => x.duration) ? ' · ' + fmtLength(its.reduce((n, x) => n + (x.duration || 0), 0)) : ''}</span></div>
-      ${its.map(i => html`<div class="lrow ${player.item?.id === i.id ? 'playing' : ''}" data-id="${i.id}">
-        <button class="play-btn ${player.item?.id === i.id && player.playing ? 'on' : ''}" data-act="play" aria-label="${player.item?.id === i.id && player.playing ? 'Pause' : 'Play'} ${i.title}">${icon(player.item?.id === i.id && player.playing ? 'pause' : 'play', 14)}</button>
-        <a class="main" href="#/item/${i.id}"><span class="t">${i.title}</span><span class="s">${icon(i.kind === 'video' ? 'film' : 'wave', 13)}${CATEGORIES[i.category]} · ${i.files.original.name}</span></a>
-        <span class="tags">${i.tags.slice(0, 2).map(t => html`<span class="tag">${t}</span>`)}</span>
-        <span class="dur">${i.duration ? fmtTime(i.duration) : ''}</span>
-        <span class="where">${statusBit(i)}</span>
-      </div>`)}
-    </section>`)}`.s;
+    const searching = !!f.q.trim();
+    // The newest uploads stay pinned at the top, unless you're searching.
+    const pin = narrow() ? 3 : 5;
+    recent = searching || rows.length <= pin ? [] : [...rows].sort((a, z) => z.createdAt - a.createdAt).slice(0, pin);
+    // Folders: one per month, with the session days inside.
+    const months = new Map();
+    for (const i of rows) {
+      const m = i.recordedOn.slice(0, 7);
+      if (!months.has(m)) months.set(m, new Map());
+      const days = months.get(m);
+      if (!days.has(i.recordedOn)) days.set(i.recordedOn, []);
+      days.get(i.recordedOn).push(i);
+    }
+    const firstMonth = months.keys().next().value;
+    list.innerHTML = html`
+      ${recent.length ? html`<section class="recent">
+        <div class="day-head"><h2>${icon('upload', 14)} Recent uploads</h2><span>Newest first</span></div>
+        ${recent.map(i => row(i, 'recent', html`Added ${timeAgo(i.createdAt)} · ${fmtDate(i.recordedOn, { month: 'short', day: 'numeric', year: 'numeric' })}`))}
+      </section>` : ''}
+      ${[...months].map(([m, days]) => {
+        const its = [...days.values()].flat();
+        const open = searching || (m in folders ? folders[m] : (narrow() ? m === firstMonth : true));
+        shown[m] = open;
+        return html`<details class="month" data-month="${m}" ${open ? 'open' : ''}>
+          <summary><span class="m-name">${monthName(m)}</span><span class="m-meta">${days.size} ${days.size === 1 ? 'day' : 'days'} · ${its.length} ${its.length === 1 ? 'recording' : 'recordings'}${its.some(x => x.duration) ? ' · ' + fmtLength(its.reduce((n, x) => n + (x.duration || 0), 0)) : ''}</span></summary>
+          ${[...days].map(([day, dayItems]) => html`<section class="day">
+            <div class="day-head"><h2>${fmtDate(day)}</h2><span>${dayItems.length} ${dayItems.length === 1 ? 'recording' : 'recordings'}${dayItems.some(x => x.duration) ? ' · ' + fmtLength(dayItems.reduce((n, x) => n + (x.duration || 0), 0)) : ''}</span></div>
+            ${dayItems.map(i => row(i, 'main', html`${CATEGORIES[i.category]}<span class="s-dur">${i.duration ? ' · ' + fmtTime(i.duration) : ''}</span><span class="s-file"> · ${i.files.original.name}</span>`))}
+          </section>`)}
+        </details>`;
+      })}`.s;
+  }
+
+  function row(i, listName, sub) {
+    const on = player.item?.id === i.id, playing = on && player.playing;
+    const quiet = i.fan.access === 'off' && i.status !== 'queued' && i.status !== 'processing' && i.status !== 'error';
+    return html`<div class="lrow ${on ? 'playing' : ''}" data-id="${i.id}" data-list="${listName}">
+      <button class="play-btn ${playing ? 'on' : ''}" data-act="play" aria-label="${playing ? 'Pause' : 'Play'} ${i.title}">${icon(playing ? 'pause' : 'play', 14)}</button>
+      <a class="main" href="#/item/${i.id}"><span class="t">${i.title}</span><span class="s">${icon(i.kind === 'video' ? 'film' : 'wave', 13)}<span class="s-tx">${sub}</span></span></a>
+      <span class="tags">${i.tags.slice(0, 2).map(t => html`<span class="tag">${t}</span>`)}</span>
+      <span class="dur">${i.duration ? fmtTime(i.duration) : ''}</span>
+      <span class="where ${quiet ? 'quiet' : ''}">${statusBit(i)}</span>
+    </div>`;
   }
 
   function render() { renderStats(); renderYears(); renderList(); }
@@ -130,10 +167,21 @@ export default function LibraryView(root) {
     if (btn) {
       const id = btn.closest('[data-id]').dataset.id;
       const item = store.byId(id);
-      if (player.item?.id === id) player.toggle();
-      else player.play(item, { queue: filtered().filter(i => i.kind === 'audio').map(i => i.id).slice(filtered().findIndex(i => i.id === id) + 1) });
+      if (player.item?.id === id) return player.toggle();
+      // Next up: what follows it in the same list (Recent uploads, or the folders).
+      const list = btn.closest('[data-list]').dataset.list === 'recent' ? recent : filtered();
+      player.play(item, { queue: list.slice(list.findIndex(i => i.id === id) + 1).filter(i => i.kind === 'audio').map(i => i.id) });
     }
   });
+  // Remember which month folders are open, so a refresh doesn't fold them back up.
+  root.addEventListener('toggle', e => {
+    const d = e.target;
+    // Browsers also send "toggle" for folders drawn open; only a real change by you is remembered.
+    if (!d.matches?.('details.month') || f.q.trim() || d.open === shown[d.dataset.month]) return;
+    shown[d.dataset.month] = d.open;
+    folders[d.dataset.month] = d.open;
+    sessionStorage.setItem('vault.folders', JSON.stringify(folders));
+  }, true);
 
   render();
   const unsub = store.subscribe(what => { if (what === 'items') render(); });
