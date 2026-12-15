@@ -1,0 +1,5 @@
+# The library and its records stay on the studio PC, never in the code repository.
+vault-data/
+config.json
+node_modules/
+*.log

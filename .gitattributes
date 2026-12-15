@@ -1,0 +1,7 @@
+# Keep line endings the same on every computer.
+* text=auto eol=lf
+# Windows batch files need CRLF, or labels and goto can misbehave.
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.wav binary
