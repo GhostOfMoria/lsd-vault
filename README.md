@@ -24,12 +24,14 @@ Then:
 2. **Run it.** If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. Then answer its questions:
    - Click **Yes** when Windows asks to allow changes. That's the tools installing.
    - Pick the drive for the recordings: the one with the most room. Press Enter to take the suggestion.
-   - Press Enter (yes) to start the Vault with Windows, keep the PC awake, and install Tailscale.
-   - If Windows Security asks about Node.js, tick **Private networks** and click **Allow**.
+   - Press Enter (yes) to run the Vault in the background, keep the PC awake, and install Tailscale.
+   - When Windows asks "Do you want to allow this app to make changes to your device?", click **Yes**. That's the Vault being set to start with the PC.
 3. **Create the first account** in the browser window that opens. For safety, this only works on the studio PC itself. Then add the rest of the band in **Settings**.
 4. **Sign in to Tailscale** from its icon near the clock, and invite the band (see below).
 
-The installer puts the Vault in `C:\LSD Vault`, adds an **LSD Vault** icon to the desktop, and starts the Vault each time you sign in to Windows. Keep the PC signed in, or set Windows to sign in automatically. Running the installer again is safe: it keeps the settings and recordings.
+The installer puts the Vault in `C:\LSD Vault` and adds an **LSD Vault** icon to the desktop. The Vault then runs in the background whenever the PC is on: it starts when the PC turns on, even before anyone signs in, and it has no window, so nobody can close it by accident. Running the installer again is safe: it keeps the settings and recordings.
+
+If the "allow changes" question is answered **No**, the Vault starts in a window when someone signs in to Windows instead. Keep that window open (minimizing is fine). Run the installer again any time to switch to the background.
 
 ### What the installer does
 
@@ -38,15 +40,15 @@ The installer puts the Vault in `C:\LSD Vault`, adds an **LSD Vault** icon to th
 - **On its own:** it installs Git and runs `git clone` into `C:\LSD Vault`.
 
 It then runs `tools\setup.mjs`, which:
-- removes Windows' "downloaded from the internet" marks, so starting at sign-in never stops on a security prompt;
+- removes Windows' "downloaded from the internet" marks, so starting the Vault never stops on a security prompt;
 - downloads ffmpeg from gyan.dev (not GitHub) into `C:\LSD Vault\ffmpeg`;
 - writes `config.json`;
-- adds `Love Said Demeter Vault.cmd` to the Windows Startup folder;
+- sets up the background Vault (one "allow changes" click): a task named **LSD Vault** in Windows Task Scheduler that runs `tools\run-background.mjs` as the SYSTEM account when the PC starts, plus a firewall rule that lets only the studio network and Tailscale reach the Vault's port. It notes this in `background.json`. If that's declined, it adds `Love Said Demeter Vault.cmd` to the Windows Startup folder instead;
 - sets the PC never to sleep while plugged in;
 - offers to install Tailscale;
-- starts the Vault through `start-vault.cmd`. If it's already running, it drops `restart.flag`, and the Vault restarts onto the new files once nothing is uploading or processing.
+- starts the Vault. If it's already running, it drops `restart.flag`, and the Vault restarts onto the new files once nothing is uploading or processing. A Vault still running in a window from before is handed over to the background.
 
-When the Vault is already set up, the installer keeps every earlier answer and asks nothing, so an update is just a double-click.
+When the Vault is already set up, the installer keeps every earlier answer and asks nothing, so an update is just a double-click. An older install that starts in a window at sign-in is moved to the background on its next update, after the one "allow changes" click.
 
 To change settings by hand, edit `config.json`, for example:
    ```json
@@ -63,15 +65,22 @@ To change settings by hand, edit `config.json`, for example:
    ```
 `"host": "0.0.0.0"` lets phones and laptops on the studio network open the Vault. `"127.0.0.1"` allows only the PC itself. Restart the Vault after changing it.
 
-Always start the Vault with `start-vault.cmd`, never by running `node` yourself: its window is what brings the Vault back after an update or a crash.
+### The background Vault
+
+- It has no window. Everything it prints goes to `C:\LSD Vault\logs\vault.log`; the one before is kept as `vault.old.log`.
+- It does what `start-vault.cmd` does: gets updates before each start (GitHub installs), restarts right after an update, and starts again 30 seconds after a crash.
+- To stop it: open **Task Scheduler**, find **LSD Vault** in the Task Scheduler Library, and click **End**. **Disable** keeps it from starting with the PC. **Run** starts it again. Restarting the PC also starts it.
+- Don't start a second copy with `start-vault.cmd` while it runs: the second one waits for the port and takes over only when the first stops.
+
+Without the background task, always start the Vault with `start-vault.cmd`, never by running `node` yourself: its window is what brings the Vault back after an update or a crash.
 
 ### Updates install themselves (GitHub installs)
 
 Nobody has to do anything at the studio when the code changes. (A Vault installed from the Drive zip updates from a newer zip instead, as described above. Settings → Updates says which kind it is.)
 
 - Every night at 4 AM (`updateHour` in `config.json`), the Vault checks GitHub for new code. If there is some, it waits until nothing is uploading or processing, then restarts itself on the new version. It takes a few seconds.
-- `start-vault.cmd` also gets the latest code every time it starts, so a restart of the PC picks up updates too.
-- If the Vault ever crashes, `start-vault.cmd` starts it again after 30 seconds.
+- The Vault also gets the latest code every time it starts, so a restart of the PC picks up updates too.
+- If the Vault ever crashes, it starts again after 30 seconds.
 - An infrastructure member can install an update right away from **Settings → Updates → Check now**. Settings also shows which version is running.
 - Updates never touch recordings, accounts or settings: those live in the library folder and `config.json`, which aren't part of the code.
 - To stop automatic updates, set `"autoUpdate": false` in `config.json`.

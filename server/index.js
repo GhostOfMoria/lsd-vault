@@ -32,7 +32,8 @@ function loadConfig() {
     console.log('Created config.json with the default settings.');
     return defaults;
   }
-  try { return { ...defaults, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch (e) {
+  // Some Windows editors save a byte-order mark first; JSON.parse can't read past it.
+  try { return { ...defaults, ...JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) }; } catch (e) {
     console.error(`config.json could not be read: ${e.message}`);
     process.exit(1);
   }

@@ -29,16 +29,23 @@ The bandmate at the studio doesn't use the command line, and GitHub blocks their
 - **GitHub (standalone):** the `install-vault.cmd` asset on the GitHub release (tag `installer`, https://github.com/GhostOfMoria/lsd-vault/releases/latest/download/install-vault.cmd). It installs Git and runs `git clone`. The repository is public, so no sign-in is needed. **Whenever `install-vault.cmd` changes, re-upload it:** `gh release upload installer install-vault.cmd --clobber`.
 
 Both run Node.js through winget (from nodejs.org, which isn't blocked). Git and ffmpeg via winget come from GitHub, so they're avoided in files mode. Then `tools/setup.mjs`:
-  - removes the `Zone.Identifier` (downloaded-from-internet) marks under the Vault folder, so the Startup launch never stops on a security prompt;
+  - removes the `Zone.Identifier` (downloaded-from-internet) marks under the Vault folder, so starting the Vault never stops on a security prompt;
   - asks which drive holds the recordings;
   - downloads ffmpeg essentials from gyan.dev into `<Vault>\ffmpeg\bin` (Windows' own `tar.exe` unzips it) and sets `ffmpegPath` and `ffprobePath`;
   - writes `config.json` with `host 0.0.0.0`;
-  - adds a Startup-folder entry that starts `start-vault.cmd` minimized at sign-in;
+  - sets up the **background Vault** (the user chose this; no window to close, starts at boot before sign-in):
+    - a Task Scheduler task **LSD Vault** (XML in UTF-16 with a BOM, boot trigger with a 30 s delay, runs as SYSTEM `S-1-5-18`, no time limit, runs on battery, restart on failure) running `node tools\run-background.mjs`;
+    - a firewall rule **LSD Vault** for the port, from `LocalSubnet` and Tailscale's ranges only.
+    - Both need admin: setup writes `background-setup\set-up-background.cmd` in the Vault folder (not `%TEMP%`, in case another admin's password is used) and runs it with PowerShell `Start-Process -Verb RunAs` (one UAC Yes). Success writes `background.json`.
+    - If UAC is declined it falls back to a Startup-folder entry that starts `start-vault.cmd` minimized at sign-in.
+    - Never tested for real as SYSTEM: this dev PC's shell isn't elevated. Tested: the runner, the handover, crash recovery, and the XML (registered as a user-level task, then deleted).
   - turns off sleep on AC power;
   - offers Tailscale;
   - adds a desktop `LSD Vault.url`;
-  - starts the Vault and opens the browser. If the Vault is already running, it writes `restart.flag`. `server/updater.js` polls for that flag every 3 s and restarts (exit 75) once idle, and `start-vault.cmd` brings it back on the new files.
-- When `config.json` already has a library, the run counts as an **update**: no questions, just copy, then restart. It's safe to re-run.
+  - starts the Vault and opens the browser. If the Vault is already running, it writes `restart.flag`. `server/updater.js` polls for that flag every 3 s and restarts (exit 75) once idle, and the launcher brings it back on the new files.
+  - Handover from a windowed Vault: it finds the `cmd.exe` running `start-vault.cmd` that owns the listening node (PowerShell `Get-NetTCPConnection` + `Win32_Process`), kills only that `cmd.exe`, then writes `restart.flag`. Node exits gracefully; the background runner waits for the port and takes over.
+- When `config.json` already has a library, the run counts as an **update**: no questions, just copy, then restart. It's safe to re-run. An update of an install that has the Startup entry but no `background.json` moves it to the background (one UAC Yes).
+- **Don't change `start-vault.cmd` in an update unless you must.** cmd re-reads a running batch file from disk by byte offset, so overwriting it under a running window can make that window run garbage. The background runner is JavaScript loaded once, so updates never affect it until the next boot.
 - Test it without touching the PC: set `VAULT_SETUP_TEST=<scratch folder>` (shortcuts go there; no winget, powercfg or browser), `VAULT_INSTALL_DIR`, `VAULT_REPO` (a local bare repo) and `VAULT_PORT`, then pipe the answers in.
 
 ## How code reaches the studio PC
@@ -47,8 +54,8 @@ Both run Node.js through winget (from nodejs.org, which isn't blocked). Git and 
 2. Commit and push to `main` on GitHub (see Links). The repository is **public**: never commit passwords, keys, `config.json`, recordings or anyone's personal details. Commits use the owner's GitHub no-reply address. The Vault's safety relies on its sign-in and on staying off the public internet, not on the code being secret.
 3. The studio PC installs it on its own:
    - `server/updater.js` checks GitHub every night at `updateHour` (4 AM). If there are new commits, it waits until no upload or processing job is running, flushes the store and exits with code **75**.
-   - `start-vault.cmd` loops: it runs `git pull --ff-only` before every start, restarts on exit 75 right away, and restarts after 30 s on a crash. Exit code 0 (Ctrl+C) stops it.
-   - It only self-restarts when `VAULT_LAUNCHER=1` is set (by `start-vault.cmd`). Started any other way, it only reports that an update is waiting.
+   - The launcher loops: it runs `git pull --ff-only` before every start, restarts on exit 75 right away, and restarts after 30 s on a crash. Exit code 0 (Ctrl+C) stops it. On the studio PC the launcher is `tools/run-background.mjs` (log in `logs\vault.log`); on a dev PC it's `start-vault.cmd`.
+   - It only self-restarts when `VAULT_LAUNCHER=1` is set (by either launcher). Started any other way, it only reports that an update is waiting.
    - Infrastructure members can press **Settings → Updates → Check now** to install right away. The page reloads on the new version.
    - Git runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` so an unattended PC never waits on a sign-in window. None is needed while the repository is public. If it ever goes private again, the studio PC needs a GitHub sign-in stored by Git Credential Manager.
 4. Updates never touch recordings, accounts or settings: they live in the library folder and `config.json`, both outside git.
@@ -86,10 +93,13 @@ Pushes go straight to the band's live system, so run the checks below before eve
 - `server/updater.js`: the nightly self-update.
 - `install-vault.cmd` + `tools/setup.mjs`: the double-click installer and updater for the studio PC.
 - `tools/make-package.mjs`: builds the Drive zip.
-- `start-vault.cmd`: the launcher loop (pull, run, restart on 75, retry after crashes). It adds the usual Node.js and Git folders to PATH in case PATH is stale.
+- `start-vault.cmd`: the windowed launcher loop (pull, run, restart on 75, retry after crashes). It adds the usual Node.js and Git folders to PATH in case PATH is stale. Used on dev PCs, and on the studio PC only if the background task was declined.
+- `tools/run-background.mjs`: the background launcher run by the LSD Vault task. Same loop as `start-vault.cmd`. It waits while another copy holds the port, writes `logs\vault.log` (rotated at 5 MB), and sets `safe.directory=*` through `GIT_CONFIG_*` env vars so Git works as SYSTEM in a folder owned by the installer's account.
 - `server/util.js`: helpers. `guessDate()` reads the recording date from file or folder names (YYYY-MM-DD, then M-D-YY(YY), then month names; US day-month order).
 - `public/js/`: the Vault UI. Plain ES modules, hash routing, no build step.
-  - `ui.js`: the `html` tagged template escapes every value; nest `html` results or use `raw()` for trusted markup. Also icons, toasts, dialogs, `debounce` (with `flush` and `cancel`).
+  - **Never navigate with `location.hash = ...` or plain link navigation.** On the user's phone, probably an iPhone home-screen web app, every hash navigation reloaded the whole page and killed the music. `app.js` intercepts clicks on `a[href^="#/"]`, and code calls `go(hash)` from `ui.js` (`history.pushState` plus a `vault:route` event). Back, Forward and typed addresses still route through `popstate`/`hashchange`. `route()` skips a hash it already drew.
+  - `player.js`: one `Audio` for the whole app, so music keeps playing across screens. It saves item, position and queue to `sessionStorage` (`vault.nowPlaying`); after any reload, `restorePlayer()` brings the bar back at the same spot. The position bar is a custom pointer-driven slider (tap or drag, seek on release) with moment dots. The waveform on the item page scrubs the same way.
+  - `ui.js`: the `html` tagged template escapes every value; nest `html` results or use `raw()` for trusted markup. Also icons, toasts, dialogs, `debounce` (with `flush` and `cancel`), `go`.
   - `store.js`: API calls with the `X-Vault: 1` header, shared state, polling (2.5 s while anything processes, otherwise 20 s).
   - `views/*.js`: one file per screen. Each view gets a fresh host element and returns `{ destroy() }`. Attach listeners to the view's root, never to `#view`, and remove any `document` or `window` listeners in `destroy`.
   - `views/design.js`: App design. Draft autosaves; Publish copies draft to live. Font dropdowns load only the sample's letters from Google Fonts (`text=`) and try the highlighted font on in the phone preview.

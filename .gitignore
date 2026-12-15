@@ -9,3 +9,7 @@ ffmpeg-download/
 restart.flag
 version.json
 config.json.broken
+# The background Vault (tools/run-background.mjs): its log, and the installer's record that it's set up.
+logs/
+background.json
+background-setup/

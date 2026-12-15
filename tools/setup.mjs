@@ -1,6 +1,7 @@
 // Step 3 of install-vault.cmd. Clears Windows' downloaded-file marks, asks where recordings go, gets ffmpeg,
-// writes config.json, sets the Vault to start with Windows, adds a desktop shortcut, keeps the PC awake,
-// offers Tailscale, then starts the Vault (or restarts a running one onto the new files) and opens it.
+// writes config.json, sets the Vault to run in the background from boot (a Task Scheduler task; falls back to a
+// window at sign-in), adds a desktop shortcut, keeps the PC awake, offers Tailscale, then starts the Vault
+// (or restarts a running one onto the new files) and opens it.
 // Safe to run again: existing answers become the defaults and nothing is overwritten without asking.
 //
 // Keep console text plain ASCII: the Windows console garbles curly quotes.
@@ -200,6 +201,111 @@ function unblock(dir) {
   }
 }
 
+// ---------- running in the background ----------
+// The Vault runs with no window, started by Windows when the PC boots (before anyone signs in), as the SYSTEM
+// account: a task named "LSD Vault" in Task Scheduler runs tools\run-background.mjs. Setting that up needs
+// administrator rights, so Windows asks once ("Do you want to allow this app to make changes?").
+// If that's declined, the Vault falls back to starting in a window when someone signs in.
+const TASK = 'LSD Vault';
+const RUNNER = path.join(ROOT, 'tools', 'run-background.mjs');
+const MARKER = path.join(ROOT, 'background.json'); // written once the task is set up
+const xmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function taskXml() {
+  return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Runs the Love Said Demeter Vault in the background whenever this PC is on. Made by install-vault.cmd. Its messages are in ${xmlEsc(path.join(ROOT, 'logs', 'vault.log'))}.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <BootTrigger><Enabled>true</Enabled><Delay>PT30S</Delay></BootTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>5</Priority>
+    <RestartOnFailure><Interval>PT1M</Interval><Count>99</Count></RestartOnFailure>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>${xmlEsc(process.execPath)}</Command>
+      <Arguments>"${xmlEsc(RUNNER)}"</Arguments>
+      <WorkingDirectory>${xmlEsc(ROOT)}</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
+`;
+}
+// Task Scheduler reads task files as UTF-16 with a byte-order mark.
+const writeUtf16 = (file, text) => fs.writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text.replace(/\r?\n/g, '\r\n'), 'utf16le')]));
+
+// Sets up the task (and a firewall rule letting the studio network and Tailscale reach the Vault's port),
+// then starts it. Returns true when it worked.
+function installBackground(port) {
+  // Work in the Vault folder, not %TEMP%: if Windows asks for a different administrator's password,
+  // the helper runs as that person and can't reach this person's %TEMP%.
+  const work = TEST || path.join(ROOT, 'background-setup');
+  fs.mkdirSync(work, { recursive: true });
+  const xml = path.join(work, 'task.xml');
+  writeUtf16(xml, taskXml());
+  if (TEST) {
+    // No Task Scheduler in tests: start the background runner directly, as the task would.
+    spawn(process.execPath, [RUNNER], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    fs.writeFileSync(MARKER, JSON.stringify({ task: TASK, test: true }, null, 2) + '\n');
+    return true;
+  }
+  const done = path.join(work, 'done.txt');
+  const helper = path.join(work, 'set-up-background.cmd');
+  // Plain batch: schtasks and netsh are built into Windows. 100.64.0.0/10 and fd7a:115c:a1e0::/48 are
+  // Tailscale's address ranges; LocalSubnet is the studio network.
+  fs.writeFileSync(helper, [
+    '@echo off',
+    `schtasks /create /tn "${TASK}" /xml "${xml}" /f`,
+    'if errorlevel 1 exit /b 1',
+    `netsh advfirewall firewall delete rule name="${TASK}" >nul 2>nul`,
+    `netsh advfirewall firewall add rule name="${TASK}" dir=in action=allow protocol=TCP localport=${port} remoteip=LocalSubnet,100.64.0.0/10,fd7a:115c:a1e0::/48 profile=any >nul`,
+    `schtasks /run /tn "${TASK}" >nul`,
+    `echo ok> "${done}"`,
+    ''
+  ].join('\r\n'));
+  try {
+    // Start-Process -Verb RunAs is what shows Windows' "allow this app to make changes?" prompt.
+    const quoted = helper.replace(/'/g, "''");
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
+      `Start-Process -FilePath '${quoted}' -Verb RunAs -Wait -WindowStyle Hidden`], { stdio: 'ignore', windowsHide: true });
+  } catch { /* "No" was clicked, or this account can't approve changes */ }
+  const ok = fs.existsSync(done);
+  fs.rmSync(work, { recursive: true, force: true });
+  if (ok) fs.writeFileSync(MARKER, JSON.stringify({ task: TASK, node: process.execPath, installedAt: new Date().toISOString() }, null, 2) + '\n');
+  return ok;
+}
+
+// The Vault started the old way: a "start-vault.cmd" window. Returns the window's process id, or null.
+function windowedLauncher(port) {
+  const ps = `$c = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; ` +
+    'if ($c) { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"; ' +
+    '$q = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"; ' +
+    'if ($q -and $q.Name -eq "cmd.exe" -and $q.CommandLine -like "*start-vault*") { $q.ProcessId } }';
+  try {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true }).trim();
+    return /^\d+$/.test(out) ? Number(out) : null;
+  } catch { return null; }
+}
+
 // ---------- 3. start ----------
 const portInUse = port => new Promise(resolve => {
   const s = net.connect({ port, host: '127.0.0.1' });
@@ -214,7 +320,7 @@ unblock(ROOT);
 const fromGit = fs.existsSync(path.join(ROOT, '.git'));
 let config = {};
 if (fs.existsSync(CONFIG)) {
-  try { config = JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch {
+  try { config = JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^﻿/, '')); } catch {
     say('', `config.json can't be read, so it will be made again. The old one is saved as config.json.broken.`);
     fs.copyFileSync(CONFIG, CONFIG + '.broken');
   }
@@ -237,20 +343,17 @@ config = {
 };
 fs.writeFileSync(CONFIG, JSON.stringify(config, null, 2) + '\n');
 
+let background = fs.existsSync(MARKER);
+let wantBackground = false;
 if (!updating) {
   console.log('');
   say('STARTING WITH THE PC', '');
   say('The Vault should run whenever this PC is on, so the band can always reach it.');
-  if (await yes('Start the Vault automatically when you sign in to Windows? (recommended)')) {
-    startWithWindows();
-    say('Done. Tip: keep this PC signed in, or set Windows to sign in automatically.');
-  }
+  wantBackground = await yes('Run the Vault in the background whenever this PC is on? (recommended)');
   console.log('');
   if (await yes('Keep this PC from going to sleep while it is plugged in? (recommended)')) {
     say(stayAwake() ? 'Done. The screen can still turn off.' : 'That did not work. Set Sleep to "Never" in Settings > System > Power.');
   }
-} else if (fs.existsSync(startupFile())) {
-  startWithWindows(); // refresh it, in case the Vault folder moved
 }
 desktopShortcut(port);
 
@@ -265,19 +368,50 @@ if (!updating && !fs.existsSync(TAILSCALE)) {
 }
 rl.close();
 
+// Move to the background: new installs that said yes, and earlier installs that start in a window at sign-in.
+const hadStartup = fs.existsSync(startupFile());
+if (!background && (wantBackground || (updating && hadStartup))) {
+  console.log('');
+  say('RUNNING IN THE BACKGROUND', '');
+  say('From now on the Vault starts when this PC turns on, even before anyone signs in.',
+    'It has no window, so nobody can close it by accident.', '',
+    'Windows will ask "Do you want to allow this app to make changes to your device?"', 'Click Yes.');
+  background = installBackground(port);
+  if (background) {
+    if (hadStartup) fs.rmSync(startupFile(), { force: true }); // the window at sign-in isn't needed any more
+    say('Done.');
+  } else {
+    startWithWindows();
+    say("That didn't go through, so the Vault will start in a window when someone signs in, like before.",
+      'Keep that window open. To try again, run this installer again.');
+  }
+} else if (!background && hadStartup) {
+  startWithWindows(); // refresh it, in case the Vault folder moved
+}
+
 console.log('');
 say('STARTING THE VAULT', '');
 if (await portInUse(port)) {
-  // Already running: ask it to restart onto the files just installed. server/updater.js watches for
-  // this file and restarts as soon as nothing is uploading or processing.
+  // Already running. If it runs in a window but should now run in the background, close the window's
+  // restart loop first; the background runner takes over as soon as the port is free.
+  const launcher = background ? windowedLauncher(port) : null;
+  if (launcher) { try { execFileSync('taskkill', ['/PID', String(launcher), '/F'], { stdio: 'ignore', windowsHide: true }); } catch { /* already gone */ } }
+  // Ask it to restart onto the files just installed. server/updater.js watches for this file and
+  // restarts as soon as nothing is uploading or processing.
   fs.writeFileSync(path.join(ROOT, 'restart.flag'), new Date().toISOString());
-  say('The Vault is running. Asking it to restart on the new version...');
+  say(launcher ? 'Moving the running Vault into the background...' : 'The Vault is running. Asking it to restart on the new version...');
   let down = false, back = false;
   for (let i = 0; i < 60 && !down; i++) { await sleep(500); down = !(await portInUse(port)); }
-  for (let i = 0; i < 60 && down && !back; i++) { await sleep(500); back = await portInUse(port); }
-  say(back ? 'Done. The Vault is running the new version.'
-    : down ? `The Vault stopped but hasn't come back yet. Look at its window, or open http://localhost:${port} in a minute.`
+  for (let i = 0; i < 90 && down && !back; i++) { await sleep(500); back = await portInUse(port); }
+  say(back ? `Done. The Vault is running the new version${background ? ' in the background' : ''}.`
+    : down ? `The Vault stopped but hasn't come back yet. Open http://localhost:${port} in a minute.${background ? ' If it still does not open, restart the PC.' : ' If it does not, look at its window.'}`
     : 'The Vault is busy with an upload or processing. It switches to the new version by itself when that finishes.');
+} else if (background) {
+  // The background task was just started, or runs from the next boot.
+  let up = false;
+  for (let i = 0; i < 40 && !up; i++) { await sleep(500); up = await portInUse(port); }
+  if (up) { say('The Vault is running in the background.'); if (!TEST && !updating) cmdStart(`"" "http://localhost:${port}/"`); }
+  else say("The Vault isn't running yet. Restart the PC: it starts by itself when the PC turns on.");
 } else {
   cmdStart(`"${NAME}" "${START}"`);
   say('If Windows Security asks about Node.js, tick "Private networks" and click "Allow".');
@@ -300,6 +434,7 @@ if (!updating) {
 }
 say('');
 say('Open the Vault any time with the "LSD Vault" icon on the desktop.');
+if (background) say('It runs in the background whenever this PC is on. There is no window to keep open.');
 if (!fromGit) say('You can delete the downloaded zip and its folder now.');
 if (fromGit) {
   say('Updates install themselves every night. You never need to run this again,');
