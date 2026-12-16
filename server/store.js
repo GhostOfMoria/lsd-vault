@@ -33,7 +33,11 @@ export function openStore(vaultDir, backupDir) {
     for (const f of old) fs.rmSync(path.join(backupDir, f), { force: true });
   }
 
-  data = Object.assign({ version: 1, users: [], sessions: {}, items: [], posts: [], activity: [], settings: {}, theme: null }, data || {});
+  data = Object.assign({ version: 1, users: [], sessions: {}, items: [], posts: [], activity: [], settings: {}, theme: null, folders: [] }, data || {});
+  // Folders the band makes in the Library. A recording or folder whose folder is gone goes back to the top.
+  const folderIds = new Set(data.folders.map(f => f.id));
+  for (const f of data.folders) if (!folderIds.has(f.parentId)) f.parentId = null;
+  for (const i of data.items) if (!folderIds.has(i.folderId)) i.folderId = null;
   if (!data.theme) data.theme = { draft: structuredClone(DEFAULT_THEME), live: structuredClone(DEFAULT_THEME), publishedAt: null, publishedBy: null };
   data.theme.draft = sanitizeTheme(data.theme.draft);
   data.theme.live = sanitizeTheme(data.theme.live);

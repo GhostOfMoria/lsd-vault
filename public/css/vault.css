@@ -202,6 +202,42 @@ input[type="color"] { width: 38px; height: 38px; border: 1px solid var(--line-2)
 .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 12.5px; }
 
+/* Folders the band makes in the Library */
+.head-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.fcrumbs { display: flex; flex-wrap: wrap; gap: 6px; }
+.fcrumbs a { color: var(--muted); text-decoration: none; }
+.fcrumbs a:hover { color: var(--text); text-decoration: underline; }
+.fcrumbs span { color: var(--faint); }
+.fhead { display: flex; align-items: center; gap: 10px; }
+.fhead svg { color: var(--accent); flex: none; }
+.fhead span { min-width: 0; overflow-wrap: anywhere; }
+.facts { display: flex; gap: 2px; margin: 6px 0 0 -10px; flex-wrap: wrap; }
+.folders { margin-bottom: 14px; display: grid; gap: 2px; }
+.lrow.frow { grid-template-columns: 36px minmax(0, 1fr) 24px; }
+.frow .fold-ic { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.frow .chev::after { content: ""; display: block; width: 7px; height: 7px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(-45deg); }
+.sec-label { color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; padding: 10px 8px 4px; }
+.lrow .s-fold { color: var(--muted); }
+.lrow .s-fold svg { vertical-align: -1px; }
+.pick { width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer; }
+.pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.lrow.picked, .recent .lrow.picked { background: var(--accent-soft); }
+.selecting .lrow { cursor: pointer; }
+#selectMode[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.linkish { margin-left: auto; border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.selbar { position: sticky; bottom: 12px; z-index: 5; margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px 10px 16px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
+.sel-n { font-weight: 600; font-size: 13.5px; }
+.sel-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.fold-pick { display: flex; gap: 8px; }
+.fold-pick select { flex: 1; min-width: 0; }
+.fpick { max-height: min(50vh, 380px); overflow: auto; margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.fpick-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; cursor: pointer; }
+.fpick-row:hover { background: var(--panel-2); }
+.fpick-row:has(input:checked) { background: var(--accent-soft); }
+.fpick-row input { margin: 0; accent-color: var(--accent); }
+.fpick-row svg { color: var(--muted); flex: none; }
+.fpick-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ---------- item ---------- */
 .item-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
 .title-input { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 10px; font-size: 26px; font-weight: 650; letter-spacing: -0.01em; padding: 2px 8px; margin-left: -9px; height: auto; color: var(--text); }
@@ -277,6 +313,10 @@ input[type="color"] { width: 38px; height: 38px; border: 1px solid var(--line-2)
 .bar { height: 6px; border-radius: 99px; background: var(--panel-3); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .2s; }
 .uprow .st { font-size: 12.5px; color: var(--muted); text-align: right; }
+.uprow .act { display: grid; place-items: center; }
+.upsum { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
+.upsum-acts { display: flex; gap: 6px; }
+.upfold { max-width: 560px; margin-bottom: 16px; }
 .drop-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(11, 10, 15, 0.86); display: grid; place-items: center; pointer-events: none; }
 .drop-overlay div { border: 2px dashed var(--accent); border-radius: 24px; padding: 48px 64px; text-align: center; }
 .drop-overlay b { display: block; font-size: 22px; margin-bottom: 6px; }
@@ -457,6 +497,10 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2
   .library .toolbar { gap: 6px; margin-bottom: 14px; }
   .library .toolbar .search { flex: 1 1 100%; max-width: none; }
   .library .toolbar select { flex: 1 1 0; min-width: 0; }
+  /* Select sits beside All / Audio / Video instead of on a line of its own. */
+  .library .toolbar .search { order: -2; }
+  .library .toolbar #kind, .library .toolbar #selectMode { order: -1; }
+  .library .toolbar #selectMode { margin-left: auto; }
   .lrow { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; padding: 6px 4px; }
   .lrow .play-btn { width: 30px; height: 30px; }
   .lrow .t { font-size: 14px; }
@@ -471,9 +515,17 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2
   .day-head { padding: 0 4px 5px; }
   .day-head h2 { font-size: 13px; }
   .recent { padding: 8px 4px 4px; margin-bottom: 12px; }
+  .library .page-head { align-items: center; }
+  .lrow.frow { grid-template-columns: 30px minmax(0, 1fr) 18px; }
+  .frow .fold-ic, .pick { width: 30px; height: 30px; }
+  .frow .fold-ic { border-radius: 8px; }
+  .folders { margin-bottom: 10px; }
+  .facts { margin-top: 4px; }
+  .selbar { bottom: 8px; padding: 8px 10px 8px 12px; }
   .stats, .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .uprow { grid-template-columns: minmax(0, 1fr) 36px; }
   .uprow .bar, .uprow .st { grid-column: 1 / -1; text-align: left; }
+  .uprow .act { grid-column: 2; grid-row: 1; }
   .post { grid-template-columns: minmax(0, 1fr); }
   .phone { transform: scale(0.85); }
 }

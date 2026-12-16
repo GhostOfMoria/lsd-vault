@@ -2,6 +2,7 @@
 import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, go, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
 import { store, api, putItem, patchItem, syncSoon, refreshPosts, refreshItems } from '../store.js';
 import { player } from '../player.js';
+import { folderOf, itemFolder, folderOptions, newFolder } from '../folders.js';
 
 const PREVIEWS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']];
 const DATE_FROM = { name: 'Read from the folder or file name.', file: 'Taken from the file’s date. Check it’s right.', manual: 'Set by hand.' };
@@ -24,7 +25,7 @@ export default function ItemView(root, route) {
   let timeEdited = false;
 
   root.innerHTML = html`<div class="page">
-    <a class="crumb" href="#/library">← Library</a>
+    <a class="crumb" id="back" href="#/library">← Library</a>
     <label class="sr" for="title">Title</label>
     <input class="title-input" id="title" value="${item.title}" maxlength="200">
     <div class="meta" id="meta"></div>
@@ -57,6 +58,9 @@ export default function ItemView(root, route) {
               <div class="field"><label for="cat">Kind</label><select id="cat">${Object.entries(CATEGORIES).map(([v, l]) => html`<option value="${v}" ${item.category === v ? 'selected' : ''}>${l}</option>`)}</select></div>
             </div>
             <span class="hint faint small" id="dateHint">${DATE_FROM[item.dateFrom] || ''}</span>
+            <div class="field"><label for="fold">Folder</label>
+              <div class="fold-pick"><select id="fold"></select><button class="btn" type="button" id="foldNew">${icon('plus', 15)} New folder</button></div>
+            </div>
             <div class="field"><label for="tags">Tags</label><input id="tags" type="text" value="${item.tags.join(', ')}" placeholder="groove, spacey, new song idea"><span class="hint">Separate with commas.</span></div>
             <div class="field"><label for="notes">Notes</label><textarea id="notes" maxlength="5000" placeholder="Who played what, the vibe, ideas to work on…">${item.notes}</textarea></div>
           </div>
@@ -389,7 +393,22 @@ export default function ItemView(root, route) {
     const p = decodePeaks(item.peaks);
     if (p && (!peaks || item.peaks !== root.dataset.peaks)) { peaks = p; root.dataset.peaks = item.peaks; if (wave) wave.hidden = false; }
     $('#dateHint', root).textContent = DATE_FROM[item.dateFrom] || '';
+    renderFolder();
     tick();
+  }
+
+  // The back link and the Folder menu follow the folder the recording is in.
+  let foldKey = '';
+  function renderFolder() {
+    const fid = itemFolder(item);
+    const back = $('#back', root);
+    back.href = fid ? `#/library/${fid}` : '#/library';
+    back.textContent = `← ${fid ? folderOf(fid).name : 'Library'}`;
+    const sel = $('#fold', root);
+    const key = JSON.stringify([fid, store.folders]);
+    if (key === foldKey || document.activeElement === sel) return;
+    foldKey = key;
+    sel.innerHTML = folderOptions(fid).s;
   }
 
   // ---------- details ----------
@@ -398,6 +417,12 @@ export default function ItemView(root, route) {
   title.addEventListener('change', () => { if (title.value.trim() && title.value.trim() !== item.title) save({ title: title.value }); else title.value = item.title; });
   $('#date', root).addEventListener('change', e => { if (e.target.value) save({ recordedOn: e.target.value }); });
   $('#cat', root).addEventListener('change', e => save({ category: e.target.value }));
+  $('#fold', root).addEventListener('change', e => { e.target.blur(); save({ folderId: e.target.value || null }); });
+  $('#foldNew', root).addEventListener('click', async () => {
+    // The new folder goes next to where the recording is now, and the recording moves into it.
+    const f = await newFolder(itemFolder(item));
+    if (f && await save({ folderId: f.id })) toast(`Moved to “${f.name}”.`);
+  });
   $('#tags', root).addEventListener('change', e => save({ tags: e.target.value }));
   const saveNotes = debounce(() => save({ notes: $('#notes', root).value }), 900);
   $('#notes', root).addEventListener('input', saveNotes);

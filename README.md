@@ -2,8 +2,8 @@
 
 The band's private home for audio and video. It runs on the studio PC.
 
-- **Library:** every recording, sorted by recording date. Listen, mark moments, add notes and tags.
-- **Upload:** drag in files or whole folders. The recording date is read from names like `2026-11-03`.
+- **Library:** every recording, sorted by recording date. Listen, mark moments, add notes and tags. Make your own folders (folders inside folders work too) and move recordings into them: press **Select**, tick recordings, then **Move to…**. Deleting a folder never deletes recordings; what was inside moves up one level. These folders exist only in the Vault: the files on the studio PC stay in their date folders.
+- **Upload:** drag in files or whole folders. The recording date is read from names like `2026-11-03`. Pick a folder under **Put new uploads in**, or start from a folder's **Add recordings** button. The X on an upload stops it at once.
 - **Fan app control:** choose who hears each recording on the fan app: Band only (the default), Free, Members or For sale.
 - **Publishing:** prepare posts for YouTube, TikTok, Instagram and Facebook, and keep track of where each one went.
 - **App design:** fonts, colors, background and home screen layout for the fan app, with a live phone preview.
@@ -97,7 +97,7 @@ Don't use router port-forwarding or a public tunnel for the Vault. It's the band
 
 ### Backups
 
-- The library folder holds everything: recordings sorted by date, plus the Vault's records in `.vault\db.json`.
+- The library folder holds everything: recordings sorted by date, plus the Vault's records in `.vault\db.json` (including the band's Library folders).
 - The Vault keeps a daily copy of its records in `.vault\backups` (the last 21 days).
 - Copy the whole library folder to an external drive regularly. Windows **File History** can do it automatically.
 - Deleted items go to `.vault\trash` with their files. Nothing is erased.

@@ -156,6 +156,11 @@ function bindGlobalDrop() {
     overlay.hidden = true;
     if (e.defaultPrevented && e.target.closest?.('.dropzone, .logo-drop')) return;
     const entries = await entriesFromDrop(e.dataTransfer);
+    // Dropped on a folder in the Library: the files go into that folder.
+    if (!location.hash.startsWith('#/upload')) {
+      const m = location.hash.match(/^#\/library\/([^?/]+)/);
+      uploads.folderId = m ? decodeURIComponent(m[1]) : null;
+    }
     uploads.add(entries);
     if (!location.hash.startsWith('#/upload')) go('#/upload');
   });

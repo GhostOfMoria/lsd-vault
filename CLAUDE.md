@@ -100,7 +100,10 @@ Pushes go straight to the band's live system, so run the checks below before eve
   - **Never navigate with `location.hash = ...` or plain link navigation.** On the user's phone, probably an iPhone home-screen web app, every hash navigation reloaded the whole page and killed the music. `app.js` intercepts clicks on `a[href^="#/"]`, and code calls `go(hash)` from `ui.js` (`history.pushState` plus a `vault:route` event). Back, Forward and typed addresses still route through `popstate`/`hashchange`. `route()` skips a hash it already drew.
   - `player.js`: one `Audio` for the whole app, so music keeps playing across screens. It saves item, position and queue to `sessionStorage` (`vault.nowPlaying`); after any reload, `restorePlayer()` brings the bar back at the same spot. The position bar is a custom pointer-driven slider (tap or drag, seek on release) with moment dots. The waveform on the item page scrubs the same way.
   - `ui.js`: the `html` tagged template escapes every value; nest `html` results or use `raw()` for trusted markup. Also icons, toasts, dialogs, `debounce` (with `flush` and `cancel`), `go`.
-  - `store.js`: API calls with the `X-Vault: 1` header, shared state, polling (2.5 s while anything processes, otherwise 20 s).
+  - `store.js`: API calls with the `X-Vault: 1` header, shared state (`items`, `folders`, `posts`, `system`), polling (2.5 s while anything processes, otherwise 20 s). `GET /api/items` returns the folders too.
+  - `folders.js`: the band's Library folders (`folderOf`, `trail`, `pathName`, `within`, `folderOptions`, `newFolder`, the `pickFolder` dialog). Folders live only in `db.json` (`folders: [{ id, name, parentId }]`, `item.folderId`; null is the top). Files on disk never move. Routes: `POST/PATCH/DELETE /api/folders`, `POST /api/library/move`, `PATCH /api/items/:id { folderId }`, upload header `X-Folder-Id`. Deleting a folder moves its contents up one level. Clips follow their recording's folder. The fan API never shows folders.
+  - `views/library.js`: `#/library` and `#/library/<folder id>`. Browsing shows a folder's own contents; search and filters look inside every folder below. **Select** mode ticks recordings and folders for **Move to…**.
+  - **Don't redraw a list with `innerHTML` while someone may be tapping it.** A button replaced between press and release never gets the click. The upload list did this every 200 ms, so the X missed taps. `views/upload.js` now updates rows in place.
   - `views/*.js`: one file per screen. Each view gets a fresh host element and returns `{ destroy() }`. Attach listeners to the view's root, never to `#view`, and remove any `document` or `window` listeners in `destroy`.
   - `views/design.js`: App design. Draft autosaves; Publish copies draft to live. Font dropdowns load only the sample's letters from Google Fonts (`text=`) and try the highlighted font on in the phone preview.
 - `fan/`: the fan app. `fan.js` (screens), `psy.js` (WebGL background with calm mode and reduced-motion support), `fan.css`. Preview mode (`?preview=1`) takes the draft theme from the Vault over `postMessage`, same origin only.
@@ -112,7 +115,7 @@ Pushes go straight to the band's live system, so run the checks below before eve
 <library>/.vault/db.json, backups/, derived/<id>/ (listen, hifi, poster, preview), trash/, brand/ (logos), incoming/
 ```
 
-Originals are never changed. Deleting moves the item and its files to `.vault/trash`.
+Originals are never changed. Deleting moves the item and its files to `.vault/trash`. The folders band members make in the Library are records in `db.json`, not folders on disk.
 
 ## Rules to keep
 

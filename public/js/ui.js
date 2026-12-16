@@ -181,7 +181,6 @@ export function drawWave(canvas, peaks, { progress = 0, color = '#3a3645', playe
   }
 }
 
-// Waits until calls stop for `ms`. flush() runs a waiting call now; cancel() drops it.
 // Moves to another Vault screen without a browser navigation, so the music keeps playing.
 // (On iPhones, a page opened from a home-screen icon can stop media when the address after # changes.)
 export function go(hash, { replace = false } = {}) {
@@ -190,6 +189,7 @@ export function go(hash, { replace = false } = {}) {
   window.dispatchEvent(new Event('vault:route'));
 }
 
+// Waits until calls stop for `ms`. flush() runs a waiting call now; cancel() drops it.
 export function debounce(fn, ms) {
   let t, pending = false, last = [];
   const d = (...a) => { pending = true; last = a; clearTimeout(t); t = setTimeout(() => { pending = false; fn(...last); }, ms); };

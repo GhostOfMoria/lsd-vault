@@ -5,17 +5,31 @@ const MEDIA = /\.(wav|wave|mp3|m4a|aac|flac|ogg|oga|opus|aif|aiff|mp4|m4v|mov|we
 const listeners = new Set();
 let seq = 0;
 
+const LIVE = ['checking', 'waiting', 'uploading'];
+
 export const uploads = {
   list: [],
   skippedOther: 0,
+  folderId: null,  // the Vault folder new uploads go into (null: the top of the Library)
   on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-  get active() { return this.list.filter(u => u.status === 'uploading' || u.status === 'waiting').length; },
+  get active() { return this.list.filter(u => LIVE.includes(u.status)).length; },
   clearDone() { this.list = this.list.filter(u => !['done', 'skipped', 'canceled'].includes(u.status)); this.skippedOther = 0; emit(); },
+  // Stops right away: the connection closes and the studio PC throws away what it got.
   cancel(id) {
     const u = this.list.find(x => x.id === id);
-    if (!u) return;
-    if (u.xhr) u.xhr.abort();
+    if (!u || !LIVE.includes(u.status)) return;
     u.status = 'canceled';
+    const xhr = u.xhr;
+    u.xhr = null;
+    if (xhr) xhr.abort();
+    emit();
+    pump();
+  },
+  cancelAll() {
+    // Mark them all first, so nothing waiting starts when the running ones stop.
+    const running = this.list.filter(u => LIVE.includes(u.status));
+    for (const u of running) u.status = 'canceled';
+    for (const u of running) { const xhr = u.xhr; u.xhr = null; if (xhr) xhr.abort(); }
     emit();
   },
   retry(id) {
@@ -26,17 +40,18 @@ export const uploads = {
     const media = entries.filter(e => MEDIA.test(e.file.name));
     this.skippedOther += entries.length - media.length;
     if (!media.length) { emit(); return; }
-    const batch = media.map(e => ({ id: ++seq, file: e.file, path: e.path || e.file.name, status: 'checking', loaded: 0, total: e.file.size, item: null, error: '' }));
+    const folderId = this.folderId;
+    const batch = media.map(e => ({ id: ++seq, file: e.file, path: e.path || e.file.name, folderId, status: 'checking', loaded: 0, total: e.file.size, item: null, error: '' }));
     this.list.push(...batch);
     emit();
+    let matches = [];
     try {
-      const { matches } = await api('POST', '/api/upload/check', { files: batch.map(u => ({ name: u.file.name, size: u.file.size })) });
-      batch.forEach((u, i) => {
-        if (matches[i]) { u.status = 'skipped'; u.existingId = matches[i]; } else u.status = 'waiting';
-      });
-    } catch {
-      batch.forEach(u => { u.status = 'waiting'; });
-    }
+      ({ matches } = await api('POST', '/api/upload/check', { files: batch.map(u => ({ name: u.file.name, size: u.file.size })) }));
+    } catch { /* upload them all; the studio PC still keeps them apart */ }
+    batch.forEach((u, i) => {
+      if (u.status !== 'checking') return;  // canceled while checking
+      if (matches[i]) { u.status = 'skipped'; u.existingId = matches[i]; } else u.status = 'waiting';
+    });
     emit();
     pump();
   }
@@ -63,13 +78,16 @@ function send(u) {
   xhr.setRequestHeader('X-File-Name', encodeURIComponent(u.file.name));
   xhr.setRequestHeader('X-File-Path', encodeURIComponent(u.path));
   xhr.setRequestHeader('X-Last-Modified', String(u.file.lastModified || ''));
+  if (u.folderId) xhr.setRequestHeader('X-Folder-Id', encodeURIComponent(u.folderId));
   let last = 0;
   xhr.upload.onprogress = e => {
+    if (u.xhr !== xhr) return;
     u.loaded = e.loaded;
     const now = performance.now();
     if (now - last > 200) { last = now; emit(); }
   };
   xhr.onload = () => {
+    if (u.xhr !== xhr) return;  // canceled
     u.xhr = null;
     let data = null;
     try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
@@ -86,8 +104,8 @@ function send(u) {
     emit();
     pump();
   };
-  xhr.onerror = () => { u.xhr = null; u.status = 'error'; u.error = 'Lost the connection to the studio PC.'; emit(); pump(); };
-  xhr.onabort = () => { u.xhr = null; if (u.status !== 'canceled') u.status = 'canceled'; emit(); pump(); };
+  xhr.onerror = () => { if (u.xhr !== xhr) return; u.xhr = null; u.status = 'error'; u.error = 'Lost the connection to the studio PC.'; emit(); pump(); };
+  xhr.onabort = () => { if (u.xhr === xhr) { u.xhr = null; u.status = 'canceled'; emit(); pump(); } };
   xhr.send(u.file);
   emit();
 }

@@ -4,6 +4,7 @@ const listeners = new Set();
 export const store = {
   me: null,
   items: [],
+  folders: [],
   posts: [],
   system: null,
   byId(id) { return this.items.find(i => i.id === id); },
@@ -36,8 +37,9 @@ export function putItem(item) {
 }
 
 export async function refreshItems() {
-  const { items } = await api('GET', '/api/items');
+  const { items, folders } = await api('GET', '/api/items');
   store.items = items;
+  store.folders = folders || [];
   store.emit('items');
 }
 export async function refreshPosts() {

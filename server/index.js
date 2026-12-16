@@ -69,6 +69,35 @@ const PLATFORM_LABEL = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Insta
 const items = () => db.data.items;
 const getItem = id => items().find(i => i.id === id);
 const needItem = id => getItem(id) || fail(404, 'That item is no longer in the Vault.');
+
+// Folders exist only inside the Vault. The files on disk stay in their date folders.
+const folders = () => db.data.folders;
+const getFolder = id => (id ? folders().find(f => f.id === id) : undefined);
+const needFolder = id => getFolder(id) || fail(404, 'That folder is no longer in the Vault.');
+// Where something goes: null is the top of the Library.
+const folderTarget = id => (id === null || id === undefined || id === '' ? null : needFolder(String(id)).id);
+const folderLabel = id => (id ? `“${getFolder(id)?.name || 'a folder'}”` : 'the top of the Library');
+function folderName(v) {
+  const name = String(v ?? '').replace(/[\s\u0000-\u001f]+/g, ' ').trim().slice(0, 80);
+  if (!name) fail(400, 'Give the folder a name.');
+  return name;
+}
+const siblings = (parentId, except) => folders().filter(f => f !== except && f.parentId === parentId);
+function checkFreeName(name, parentId, except = null) {
+  if (siblings(parentId, except).some(f => f.name.toLowerCase() === name.toLowerCase())) fail(409, `There’s already a folder called “${name}” there.`);
+}
+// "Basement", then "Basement (2)", for folders that land next to one with the same name.
+function freeName(name, parentId, except) {
+  const taken = new Set(siblings(parentId, except).map(f => f.name.toLowerCase()));
+  if (!taken.has(name.toLowerCase())) return name;
+  const base = name.replace(/ \(\d+\)$/, '');
+  for (let n = 2; ; n++) if (!taken.has(`${base} (${n})`.toLowerCase())) return `${base} (${n})`;
+}
+// True when folder `id` is `ancestorId` or somewhere inside it.
+function isWithin(id, ancestorId) {
+  for (let f = getFolder(id), n = 0; f && n < 1000; f = getFolder(f.parentId), n++) if (f.id === ancestorId) return true;
+  return false;
+}
 const userName = id => db.data.users.find(u => u.id === id)?.name || 'Someone';
 const isLoopback = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 
@@ -80,10 +109,10 @@ function activity(user, text, itemId = null) {
 
 const itemOut = i => ({ ...i, createdByName: userName(i.createdBy), moments: i.moments.map(m => ({ ...m, byName: userName(m.by) })) });
 
-function newItem({ id, kind, name, dest, size, recordedOn, dateFrom, user, title, category = 'jam', parentId = null, clip = null }) {
+function newItem({ id, kind, name, dest, size, recordedOn, dateFrom, user, title, category = 'jam', parentId = null, clip = null, folderId = null }) {
   const now = Date.now();
   return {
-    id, title, kind, category, recordedOn, dateFrom, notes: '', tags: [],
+    id, title, kind, category, recordedOn, dateFrom, folderId, notes: '', tags: [],
     files: { original: { path: relPath(LIB, dest), name, size } },
     duration: null, peaks: null, video: null, status: 'queued', statusNote: '',
     fan: { access: 'off', price: null, previewSec: 300, featured: false, publishedAt: null },
@@ -223,8 +252,65 @@ route('DELETE', '/api/users/:id', ({ res, params, user }) => {
 }, 'infra');
 
 // ----- library -----
-route('GET', '/api/items', ({ res }) => sendJSON(res, 200, { items: items().map(itemOut) }));
+route('GET', '/api/items', ({ res }) => sendJSON(res, 200, { items: items().map(itemOut), folders: folders() }));
 route('GET', '/api/items/:id', ({ res, params }) => sendJSON(res, 200, { item: itemOut(needItem(params.id)) }));
+
+// ----- folders -----
+route('POST', '/api/folders', async ({ req, res, user }) => {
+  const b = await readJSON(req);
+  const parentId = folderTarget(b.parentId);
+  const name = folderName(b.name);
+  checkFreeName(name, parentId);
+  if (folders().length >= 5000) fail(400, 'The Vault has too many folders. Remove some first.');
+  const folder = { id: newId(), name, parentId, createdBy: user.id, createdAt: Date.now() };
+  folders().push(folder);
+  activity(user, `${user.name} made the folder “${name}” in ${folderLabel(parentId)}`);
+  sendJSON(res, 201, { folder, folders: folders() });
+});
+
+route('PATCH', '/api/folders/:id', async ({ req, res, params, user }) => {
+  const folder = needFolder(params.id);
+  const b = await readJSON(req);
+  if ('name' in b) {
+    const name = folderName(b.name);
+    if (name !== folder.name) {
+      checkFreeName(name, folder.parentId, folder);
+      activity(user, `${user.name} renamed the folder “${folder.name}” to “${name}”`);
+      folder.name = name;
+    }
+  }
+  db.save();
+  sendJSON(res, 200, { folder, folders: folders() });
+});
+
+// Deleting a folder never deletes recordings: what was inside moves up one level.
+route('DELETE', '/api/folders/:id', ({ res, params, user }) => {
+  const folder = needFolder(params.id);
+  const up = folder.parentId;
+  db.data.folders = folders().filter(f => f !== folder);
+  for (const f of folders()) if (f.parentId === folder.id) { f.name = freeName(f.name, up, f); f.parentId = up; }
+  let moved = 0;
+  for (const i of items()) if (i.folderId === folder.id) { i.folderId = up; moved++; }
+  activity(user, `${user.name} removed the folder “${folder.name}”${moved ? ` (its ${moved} recording${moved === 1 ? '' : 's'} moved to ${folderLabel(up)})` : ''}`);
+  sendJSON(res, 200, { parentId: up, folders: folders() });
+});
+
+// Moves recordings and folders into a folder (to: null is the top of the Library).
+route('POST', '/api/library/move', async ({ req, res, user }) => {
+  const b = await readJSON(req);
+  const to = folderTarget(b.to);
+  const list = v => (Array.isArray(v) ? [...new Set(v.map(String))].slice(0, 20000) : []);
+  const its = list(b.items).map(getItem).filter(Boolean);
+  const fos = list(b.folders).map(getFolder).filter(Boolean);
+  for (const f of fos) if (to && isWithin(to, f.id)) fail(400, `“${f.name}” can’t go inside itself.`);
+  const now = Date.now();
+  for (const f of fos) if (f.parentId !== to) { f.name = freeName(f.name, to, f); f.parentId = to; }
+  for (const i of its) if (i.folderId !== to) { i.folderId = to; i.updatedAt = now; }
+  const what = [its.length && `${its.length} recording${its.length === 1 ? '' : 's'}`, fos.length && `${fos.length} folder${fos.length === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+  if (what) activity(user, `${user.name} moved ${what} to ${folderLabel(to)}`);
+  else db.save();
+  sendJSON(res, 200, { items: its.length, folders: fos.length });
+});
 
 route('POST', '/api/upload/check', async ({ req, res }) => {
   const b = await readJSON(req);
@@ -254,6 +340,9 @@ async function receiveUpload({ req, res, user }) {
 
   const id = newId();
   const tmp = path.join(P.incoming, `${id}.part`);
+  // Canceled in the browser: stop as soon as the connection closes, even after the last byte arrived.
+  let gone = false;
+  res.on('close', () => { if (!res.writableFinished) gone = true; });
   try {
     await pipeline(req, fs.createWriteStream(tmp));
   } catch {
@@ -261,14 +350,16 @@ async function receiveUpload({ req, res, user }) {
     return; // the uploader went away
   }
   const got = (await fsp.stat(tmp)).size;
+  if (gone || req.socket.destroyed) { await fsp.rm(tmp, { force: true }); return; }
   if (got !== size) { await fsp.rm(tmp, { force: true }); fail(400, 'The upload was cut off. Try again.'); }
+  const folderId = getFolder(decodeHeader(h['x-folder-id']))?.id || null;
 
   const guessed = guessDate(fromPath);
   const lm = Number(h['x-last-modified']);
   const recordedOn = guessed || localDate(lm > 0 ? lm : Date.now());
   const dest = await uniquePath(dateFolder(LIB, recordedOn), safeName(name));
   await moveFile(tmp, dest);
-  const item = newItem({ id, kind, name, dest, size, recordedOn, dateFrom: guessed ? 'name' : 'file', user, title: titleFromName(name) });
+  const item = newItem({ id, kind, name, dest, size, recordedOn, dateFrom: guessed ? 'name' : 'file', user, title: titleFromName(name), folderId });
   items().push(item);
   db.save();
   activity(user, `${user.name} added “${item.title}”`, id);
@@ -329,6 +420,10 @@ route('PATCH', '/api/items/:id', async ({ req, res, params, user }) => {
     if (!jobs.isBusy(item.id)) await relocate(item, b.recordedOn);
     item.recordedOn = b.recordedOn;
     item.dateFrom = 'manual';
+  }
+  if ('folderId' in b) {
+    const to = folderTarget(b.folderId);
+    if (to !== item.folderId) { item.folderId = to; activity(user, `${user.name} moved “${item.title}” to ${folderLabel(to)}`, item.id); }
   }
   if (b.fan && typeof b.fan === 'object') applyFan(item, b.fan, user);
   item.updatedAt = Date.now();
@@ -396,7 +491,8 @@ route('POST', '/api/items/:id/clip', async ({ req, res, params, user }) => {
   const title = String(b.title || '').trim().slice(0, 200) || `${parent.title} (clip at ${fmtClock(start)})`;
   const clip = newItem({
     id: newId(), kind: parent.kind, name: path.basename(dest), dest, size: 0, recordedOn: parent.recordedOn,
-    dateFrom: parent.dateFrom, user, title, category: 'clip', parentId: parent.id, clip: { start, end: stop, vertical }
+    dateFrom: parent.dateFrom, user, title, category: 'clip', parentId: parent.id, clip: { start, end: stop, vertical },
+    folderId: getFolder(parent.folderId)?.id || null
   });
   clip.tags = [...parent.tags];
   items().push(clip);
