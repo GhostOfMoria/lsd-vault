@@ -43,6 +43,7 @@ export const BODY_FONTS = Object.values(BODY_FONT_GROUPS).flat();
 export const PALETTES = ['Nebula', 'Acid', 'Sunset'];
 export const SECTIONS = {
   live: 'Live show banner',
+  jotw: 'Jam of the Week',
   featured: 'Featured jam',
   release: 'Newest release',
   archive: 'From the Jam Archive',
@@ -60,7 +61,7 @@ export const DEFAULT_THEME = {
     sections: SECTION_IDS.map(id => ({ id, on: true })),
     cardStyle: 'glass', radius: 18, archiveColumns: 3, density: 'comfy'
   },
-  nav: { jams: true, live: true, join: true, labels: true }
+  nav: { jams: true, discover: true, band: true, live: true, join: true, labels: true }
 };
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -84,7 +85,8 @@ export function sanitizeTheme(input) {
       sections.push({ id: s.id, on: bool(s.on, true) });
     }
   }
-  for (const s of D.layout.sections) if (!seen.has(s.id)) sections.push({ ...s });
+  // A section added in a newer Vault goes where it sits in the defaults.
+  D.layout.sections.forEach((s, i) => { if (!seen.has(s.id)) sections.splice(Math.min(i, sections.length), 0, { ...s }); });
 
   return {
     brand: {
@@ -126,6 +128,8 @@ export function sanitizeTheme(input) {
     },
     nav: {
       jams: bool(nav.jams, D.nav.jams),
+      discover: bool(nav.discover, D.nav.discover),
+      band: bool(nav.band, D.nav.band),
       live: bool(nav.live, D.nav.live),
       join: bool(nav.join, D.nav.join),
       labels: bool(nav.labels, D.nav.labels)

@@ -10,7 +10,7 @@ const PRESETS = [
   { name: 'Calm night', note: 'Easy on the eyes', type: { display: 'Syne', body: 'Manrope' }, color: { bg: '#0a0d14', panel: '#121826', text: '#eef2fa', muted: '#aab4c8', accent: '#8ad8ff', accent2: '#c49bff' }, background: { effect: 'gradient', palette: 'Nebula', speed: 0.5, dim: 0.45 } }
 ];
 const COLOR_FIELDS = [['bg', 'Background'], ['panel', 'Panels'], ['text', 'Text'], ['muted', 'Quiet text'], ['accent', 'Accent'], ['accent2', 'Second accent']];
-const SCREENS = [['#/', 'Home'], ['#/jams', 'Jams'], ['#/jam/sample', 'Jam page'], ['#/join', 'Join']];
+const SCREENS = [['#/', 'Home'], ['#/jams', 'Jams'], ['#/jam/sample', 'Jam page'], ['#/discover', 'Discover'], ['#/band', 'Band'], ['#/join', 'Join']];
 
 // WCAG contrast ratio between two hex colors.
 function lum(hex) {
@@ -291,6 +291,8 @@ export default function DesignView(root) {
         <div class="card-head"><div><h2>Navigation</h2><p>The tab bar at the bottom of the fan app. Home is always there.</p></div></div>
         <div class="fields">
           ${sw('nav.jams', 'Jams tab', 'The full Jam Archive.')}
+          ${sw('nav.discover', 'Discover tab', 'Jam of the Week and the band’s top picks. Set them up under Discover.')}
+          ${sw('nav.band', 'Band tab', 'Your story, members, gear and studio. Write them under Band pages.')}
           ${sw('nav.live', 'Live tab', 'Live shows and chat.')}
           ${sw('nav.join', 'Join tab', 'Memberships.')}
           ${sw('nav.labels', 'Show labels under the icons')}

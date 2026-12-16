@@ -89,7 +89,12 @@ Pushes go straight to the band's live system, so run the checks below before eve
 - `server/auth.js`: scrypt passwords (10+ chars), `vault_sid` session cookie (HttpOnly, SameSite=Lax, 30 days), login throttling (8 failures per 15 min), roles `infra` and `member`.
 - `server/media.js`: library paths, Range streaming, WAV reading, peaks and cutting without ffmpeg.
 - `server/jobs.js`: one-at-a-time ffmpeg queue (`process`, `clip`, `preview`). Queued jobs resume after a restart.
-- `server/theme.js`: the fan app's design. Font allowlists grouped by style, palettes, sections, defaults, `sanitizeTheme`.
+- `server/theme.js`: the fan app's design. Font allowlists grouped by style, palettes, sections, defaults, `sanitizeTheme`. A home section or tab added later is inserted at its default position in older saved designs.
+- `server/features.js`: built on the library, registered from `index.js` (`registerFeatures`):
+  - Stars and plays, per user: `db.data.personal[userId] = { stars: [ids, newest first], plays: { id: { n, last } } }`. `GET /api/items` returns `mine` for the signed-in user. Routes `PUT /api/me/stars/:id { on }`, `POST /api/me/plays/:id`. The browser counts a play after 30 s of listening (half of shorter recordings); seeking isn't listening (`playCounter` in `public/js/store.js`).
+  - Band pages: `db.data.band = { draft, live, publishedAt, publishedBy }`, cleaned by `server/band.js` (`sanitizeBand`: up to 20 sections of type `text` (text, photos, itemId), `people` or `gear` (cards: name, role, text, details, photo)). Photos are `img-<id>.<ext>` in `.vault/brand`, shrunk in the browser to 1600 px before upload (`PUT /api/band/image`). `/fan-media/img/:file` serves a photo publicly only when the published pages show it; signed-in members see draft photos. Unused photos are deleted a day later, on publish or discard.
+  - Discover: `db.data.discover = { day (0-6, default 5 Friday), jotw: [{ start, itemId, note, freeWeek }], picks: { userId: { name, list: [{ itemId, note }] } } }`. A week starts on `day` (studio PC local date). Fans see the newest started entry whose recording is on the fan app; an empty week keeps the last one up. `freeWeek` makes that recording count as free (`fanAccess` in `index.js`) for 7 days from its start, never for `off` items. Only this week and later can be changed. Changing `day` moves future weeks to the new day; the current one stays.
+  - Deleting a recording removes it from stars, plays, Jam of the Week, picks and Band pages (`forgetItem`).
 - `server/updater.js`: the nightly self-update.
 - `install-vault.cmd` + `tools/setup.mjs`: the double-click installer and updater for the studio PC.
 - `tools/make-package.mjs`: builds the Drive zip.
@@ -105,14 +110,20 @@ Pushes go straight to the band's live system, so run the checks below before eve
   - `views/library.js`: `#/library` and `#/library/<folder id>`. Browsing shows a folder's own contents; search and filters look inside every folder below. **Select** mode ticks recordings and folders for **Move to…**.
   - **Don't redraw a list with `innerHTML` while someone may be tapping it.** A button replaced between press and release never gets the click. The upload list did this every 200 ms, so the X missed taps. `views/upload.js` now updates rows in place.
   - `views/*.js`: one file per screen. Each view gets a fresh host element and returns `{ destroy() }`. Attach listeners to the view's root, never to `#view`, and remove any `document` or `window` listeners in `destroy`.
+  - `views/home.js`: `#/home`, the default screen. Stars, played lately/most, new uploads, fan app status. Cards redraw only when their content changes; the playing row is marked in place.
+  - `views/band.js`: Band pages editor, draft and Publish like App design, with a phone preview (`/fan/?preview=1#/band`, sent `{ type: 'band' }` messages).
+  - `views/discover.js`: Jam of the Week schedule and your top picks. Changes are live at once. Typed notes save quietly (debounced) and are flushed before any button redraws the screen.
+  - `pickers.js`: `pickRecording` (stars first, searchable) and `uploadImage`.
+  - Stars: `starBtn(id)` in `ui.js`; one click handler in `app.js` toggles any `[data-star]` and updates every star on screen in place.
   - `views/design.js`: App design. Draft autosaves; Publish copies draft to live. Font dropdowns load only the sample's letters from Google Fonts (`text=`) and try the highlighted font on in the phone preview.
-- `fan/`: the fan app. `fan.js` (screens), `psy.js` (WebGL background with calm mode and reduced-motion support), `fan.css`. Preview mode (`?preview=1`) takes the draft theme from the Vault over `postMessage`, same origin only.
+- `fan/`: the fan app. `fan.js` (screens: Home, Jams, jam page, Discover, Band, Live, Join), `psy.js` (WebGL background with calm mode and reduced-motion support), `fan.css`. Preview mode (`?preview=1`) takes the draft theme from the Vault over `postMessage`, same origin only, and fetches the Band pages draft with `/api/fan/band?draft=1` (only honored for a signed-in member).
+  - Play and pause update buttons in place (`showPlaying`), and resizing only redraws waveforms. Don't go back to re-rendering the screen on audio events: it would kill a video playing on the Band page.
 
 ## Library layout (on the studio PC)
 
 ```
 <library>/YYYY/YYYY-MM-DD/<original file names>
-<library>/.vault/db.json, backups/, derived/<id>/ (listen, hifi, poster, preview), trash/, brand/ (logos), incoming/
+<library>/.vault/db.json, backups/, derived/<id>/ (listen, hifi, poster, preview), trash/, brand/ (logos, Band page photos), incoming/
 ```
 
 Originals are never changed. Deleting moves the item and its files to `.vault/trash`. The folders band members make in the Library are records in `db.json`, not folders on disk.

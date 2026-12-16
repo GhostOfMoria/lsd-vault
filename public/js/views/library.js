@@ -1,6 +1,6 @@
 // Library: the band's folders, then the recordings grouped by recording date.
 // #/library is the top; #/library/<folder id> opens a folder.
-import { html, icon, $, fmtTime, fmtDate, fmtLength, timeAgo, accessPill, confirmDialog, promptDialog, toast, go, CATEGORIES } from '../ui.js';
+import { html, icon, $, fmtTime, fmtDate, fmtLength, timeAgo, accessPill, confirmDialog, promptDialog, toast, go, starBtn, CATEGORIES } from '../ui.js';
 import { store, api, refreshItems } from '../store.js';
 import { player } from '../player.js';
 import { folderOf, itemFolder, trail, pathName, childFolders, within, newFolder, pickFolder } from '../folders.js';
@@ -214,6 +214,7 @@ export default function LibraryView(root, route) {
       ${sel.on ? pickBox('item', i.id, i.title) : html`<button class="play-btn ${playing ? 'on' : ''}" data-act="play" aria-label="${playing ? 'Pause' : 'Play'} ${i.title}">${icon(playing ? 'pause' : 'play', 14)}</button>`}
       <a class="main" href="#/item/${i.id}"><span class="t">${i.title}</span><span class="s">${icon(i.kind === 'video' ? 'film' : 'wave', 13)}<span class="s-tx">${sub}</span></span></a>
       <span class="tags">${i.tags.slice(0, 2).map(t => html`<span class="tag">${t}</span>`)}</span>
+      ${starBtn(i.id)}
       <span class="dur">${i.duration ? fmtTime(i.duration) : ''}</span>
       <span class="where ${quiet ? 'quiet' : ''}">${statusBit(i)}</span>
     </div>`;

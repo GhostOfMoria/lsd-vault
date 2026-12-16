@@ -1,6 +1,6 @@
 // One recording: listen, mark moments, edit details, cut clips, publish.
-import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, go, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
-import { store, api, putItem, patchItem, syncSoon, refreshPosts, refreshItems } from '../store.js';
+import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, go, starBtn, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
+import { store, api, putItem, patchItem, syncSoon, refreshPosts, refreshItems, playCounter } from '../store.js';
 import { player } from '../player.js';
 import { folderOf, itemFolder, folderOptions, newFolder } from '../folders.js';
 
@@ -26,8 +26,8 @@ export default function ItemView(root, route) {
 
   root.innerHTML = html`<div class="page">
     <a class="crumb" id="back" href="#/library">← Library</a>
-    <label class="sr" for="title">Title</label>
-    <input class="title-input" id="title" value="${item.title}" maxlength="200">
+    <div class="title-row"><label class="sr" for="title">Title</label>
+    <input class="title-input" id="title" value="${item.title}" maxlength="200">${starBtn(item.id, 22)}</div>
     <div class="meta" id="meta"></div>
     <div class="item-grid">
       <div>
@@ -210,6 +210,12 @@ export default function ItemView(root, route) {
     setSrc(q, false);
     $('#vq', root).addEventListener('change', e => { localStorage.setItem('vault.quality', e.target.value); setSrc(e.target.value, true); });
     video.addEventListener('play', () => document.dispatchEvent(new CustomEvent('vault:video-start')));
+    // Videos count as plays too, the same way as the listening bar.
+    const plays = playCounter();
+    plays.start(item.id);
+    video.addEventListener('timeupdate', () => { if (!video.paused) plays.tick(video.currentTime, length()); });
+    video.addEventListener('seeking', () => plays.seeked());
+    video.addEventListener('ended', () => plays.again());
     for (const ev of ['timeupdate', 'seeked', 'loadedmetadata']) video.addEventListener(ev, tick);
     video.addEventListener('loadedmetadata', () => { if (!item.duration && Number.isFinite(video.duration)) patchItem(item.id, { duration: video.duration }).catch(() => {}); });
     video.addEventListener('error', () => { if (video.error) toast('This video can’t play in the browser yet. Installing ffmpeg on the studio PC makes a playable copy.', 'err'); });

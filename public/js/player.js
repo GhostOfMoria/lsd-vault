@@ -1,10 +1,11 @@
 // The listening bar at the bottom of the Vault. Audio only; videos play on their own page.
-import { html, icon, fmtTime, fmtDate, CATEGORIES, $, go } from './ui.js';
-import { store, patchItem } from './store.js';
+import { html, icon, fmtTime, fmtDate, CATEGORIES, $, go, starBtn } from './ui.js';
+import { store, patchItem, playCounter } from './store.js';
 
 const audio = new Audio();
 audio.preload = 'metadata';
 const listeners = new Set();
+const plays = playCounter();
 
 export const player = {
   item: null,
@@ -23,6 +24,7 @@ export const player = {
       audio.src = `/media/${item.id}/play?q=${this.quality}`;
     }
     if (queue) this.queue = queue.filter(id => id !== item.id);
+    plays.start(item.id);
     if (at != null) seekWhenReady(at);
     audio.play().catch(() => {});
     document.dispatchEvent(new CustomEvent('vault:audio-start'));
@@ -62,7 +64,9 @@ const emit = () => { for (const fn of listeners) fn(); };
 let raf = 0;
 const emitSoon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; emit(); updateBar(); }); };
 for (const ev of ['play', 'pause', 'timeupdate', 'seeked', 'loadedmetadata', 'ended']) audio.addEventListener(ev, emitSoon);
-audio.addEventListener('ended', () => player.next());
+audio.addEventListener('ended', () => { plays.again(); player.next(); });
+audio.addEventListener('timeupdate', () => { if (!audio.paused) plays.tick(audio.currentTime, player.duration); });
+audio.addEventListener('seeking', () => plays.seeked());
 audio.addEventListener('loadedmetadata', () => {
   const it = player.item;
   if (it && !it.duration && Number.isFinite(audio.duration)) patchItem(it.id, { duration: audio.duration }).catch(() => {});
@@ -93,6 +97,9 @@ export function restorePlayer() {
   if (!item || item.kind !== 'audio' || player.item) return;
   player.item = item;
   player.queue = (s.queue || []).filter(id => store.byId(id));
+  // Already counted before the reload, if it got that far.
+  plays.start(item.id);
+  if (Number(s.t) > 30) plays.counted();
   audio.src = `/media/${item.id}/play?q=${player.quality}`;
   seekWhenReady(Math.max(0, Number(s.t) || 0));
   renderBar();
@@ -123,6 +130,7 @@ export function renderBar() {
     <div class="pl-now">
       <span class="pl-art" aria-hidden="true"></span>
       <div class="tx"><a href="#/item/${it.id}">${it.title}</a><span class="pl-sub">${fmtDate(it.recordedOn)} · ${CATEGORIES[it.category] || ''}</span><span class="pl-note" data-pl="note" hidden></span></div>
+      ${starBtn(it.id, 16)}
     </div>
     <div class="pl-mid">
       <div class="pl-btns">

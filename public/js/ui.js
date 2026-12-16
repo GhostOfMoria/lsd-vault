@@ -1,4 +1,5 @@
 // Shared helpers for the Vault screens: safe HTML, formatting, icons, toasts, dialogs, waveforms.
+import { isStarred } from './store.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
@@ -51,6 +52,7 @@ export function timeAgo(ms) {
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} hr ago`;
+  if (s < 86400 * 2) return 'yesterday';
   if (s < 86400 * 7) return `${Math.floor(s / 86400)} days ago`;
   return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
@@ -107,10 +109,22 @@ const P = {
   refresh: '<path d="M20 11a8 8 0 0 0-14.7-4.3L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.7 4.3L21 15"/><path d="M21 20v-5h-5"/>',
   logout: '<path d="M9 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
-  hifi: '<path d="M2 12h2l2-6 3 12 3-15 3 15 3-9 2 3h2"/>'
+  hifi: '<path d="M2 12h2l2-6 3 12 3-15 3 15 3-9 2 3h2"/>',
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.3c2.4.2 4 1.8 4.5 4.7"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
 };
 export const icon = (name, size = 18) =>
   raw(`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`);
+
+// The star next to a recording. Each band member has their own stars; they collect on Home.
+// app.js handles every click on [data-star] and keeps all the stars on screen in step.
+export const starBtn = (id, size = 17) => {
+  const on = isStarred(id);
+  return html`<button type="button" class="star-btn ${on ? 'on' : ''}" data-star="${id}" aria-pressed="${on}" aria-label="Star" title="${on ? 'Starred: on your Home' : 'Star it: it shows on your Home'}">${icon('star', size)}</button>`;
+};
 
 export function toast(msg, kind = 'ok') {
   const box = document.getElementById('toasts');

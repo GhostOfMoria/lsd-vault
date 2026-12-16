@@ -5,6 +5,8 @@ export const store = {
   me: null,
   items: [],
   folders: [],
+  // Your own stars (newest first) and how often you've played each recording.
+  mine: { stars: [], plays: {} },
   posts: [],
   system: null,
   byId(id) { return this.items.find(i => i.id === id); },
@@ -37,9 +39,10 @@ export function putItem(item) {
 }
 
 export async function refreshItems() {
-  const { items, folders } = await api('GET', '/api/items');
+  const { items, folders, mine } = await api('GET', '/api/items');
   store.items = items;
   store.folders = folders || [];
+  if (mine && !starsBusy) store.mine = mine;
   store.emit('items');
 }
 export async function refreshPosts() {
@@ -56,6 +59,41 @@ export async function patchItem(id, body) {
   const { item } = await api('PATCH', `/api/items/${id}`, body);
   putItem(item);
   return item;
+}
+
+// ---------- stars and plays (each band member has their own) ----------
+let starsBusy = 0;
+export const isStarred = id => store.mine.stars.includes(id);
+export async function setStar(id, on) {
+  const before = store.mine.stars;
+  store.mine.stars = on ? [id, ...before.filter(x => x !== id)] : before.filter(x => x !== id);
+  store.emit('mine');
+  starsBusy++;
+  try { store.mine.stars = (await api('PUT', `/api/me/stars/${id}`, { on })).stars; }
+  catch (e) { store.mine.stars = before; throw e; }
+  finally { starsBusy--; store.emit('mine'); }
+}
+
+// Counts a play once someone has listened for 30 seconds (or half of something shorter).
+// Seeking doesn't count as listening. Listening to the end and starting again counts again.
+export function playCounter() {
+  let heard = 0, last = null, done = false, id = null;
+  return {
+    start(itemId) { if (itemId !== id) { id = itemId; heard = 0; done = false; } last = null; },
+    again() { heard = 0; done = false; last = null; },
+    counted() { done = true; },
+    seeked() { last = null; },
+    tick(t, length) {
+      if (!id || done) return;
+      if (last != null && t > last && t - last < 2) heard += t - last;
+      last = t;
+      if (heard >= Math.min(30, (length || 60) / 2)) {
+        done = true;
+        const itemId = id;
+        api('POST', `/api/me/plays/${itemId}`).then(({ play }) => { store.mine.plays[itemId] = play; store.emit('mine'); }).catch(() => {});
+      }
+    }
+  };
 }
 
 // Keep in step with other band members and with background processing.

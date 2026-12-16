@@ -17,6 +17,7 @@ import { libraryPaths, absPath, relPath, uniquePath, dateFolder, moveFile, strea
 import { createJobs } from './jobs.js';
 import { sanitizeTheme, themeOptions } from './theme.js';
 import { createUpdater } from './updater.js';
+import { registerFeatures } from './features.js';
 
 const VERSION = '0.1.0';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -252,7 +253,7 @@ route('DELETE', '/api/users/:id', ({ res, params, user }) => {
 }, 'infra');
 
 // ----- library -----
-route('GET', '/api/items', ({ res }) => sendJSON(res, 200, { items: items().map(itemOut), folders: folders() }));
+route('GET', '/api/items', ({ res, user }) => sendJSON(res, 200, { items: items().map(itemOut), folders: folders(), mine: features.personalOut(user) }));
 route('GET', '/api/items/:id', ({ res, params }) => sendJSON(res, 200, { item: itemOut(needItem(params.id)) }));
 
 // ----- folders -----
@@ -446,6 +447,7 @@ route('DELETE', '/api/items/:id', async ({ res, params, user }) => {
   db.data.items = items().filter(i => i !== item);
   db.data.posts = db.data.posts.filter(p => p.itemId !== item.id);
   for (const i of items()) if (i.parentId === item.id) i.parentId = null;
+  features.forgetItem(item.id);
   db.save();
   activity(user, `${user.name} moved “${item.title}” to the trash`);
   sendJSON(res, 200, { ok: true });
@@ -658,11 +660,16 @@ route('GET', '/api/activity', ({ res }) => sendJSON(res, 200, {
   activity: db.data.activity.slice(0, 60).map(a => ({ ...a, byName: a.by ? userName(a.by) : null }))
 }));
 
+// ----- Home (stars and plays), Band pages, Discover (Jam of the Week, top picks): see features.js -----
+const features = registerFeatures({ route, db, P, getItem, needItem, userName, activity });
+
 // ----- fan app (public) -----
 // Only what the band has published is visible here. Band-only items never appear.
+// A Jam of the Week marked "free for everyone this week" counts as free for those 7 days.
+const fanAccess = i => (i.fan.access !== 'off' && features.freeWeekOf(i) ? 'free' : i.fan.access);
 const fanItem = i => ({
   id: i.id, title: i.title, kind: i.kind, category: i.category, recordedOn: i.recordedOn, duration: i.duration,
-  access: i.fan.access, price: i.fan.access === 'sale' ? i.fan.price : null,
+  access: fanAccess(i), price: fanAccess(i) === 'sale' ? i.fan.price : null,
   previewSec: i.files.preview ? i.files.preview.sec : 0, featured: i.fan.featured, peaks: i.peaks,
   poster: !!i.files.poster, publishedAt: i.fan.publishedAt,
   // Members get the hi-fi version; everyone else gets the standard one.
@@ -694,7 +701,7 @@ route('GET', '/fan-media/:id', async ({ req, res, params }) => {
   if (!i || i.fan.access === 'off' || i.status !== 'ready') fail(404, 'Not found');
   // Fans who aren't members hear the standard copy of free items and the preview of members-only ones.
   // Members (once sign-in and payments are built) get playRef(i, 'best'): the hi-fi copy.
-  const ref = i.fan.access === 'free' ? playRef(i, 'saver') : i.files.preview;
+  const ref = fanAccess(i) === 'free' ? playRef(i, 'saver') : i.files.preview;
   if (!ref) fail(403, 'The full version is for members.');
   await streamFile(req, res, absPath(LIB, ref.path), { cache: 'public, max-age=300' });
 }, 'none');

@@ -1,17 +1,21 @@
 // Vault app shell: sign-in, sidebar, routing, drag-and-drop anywhere, and the listening bar.
 import { html, icon, toast, $, $$, fmtBytes, initials, go } from './ui.js';
-import { store, api, refreshItems, refreshPosts, refreshSystem, startSync } from './store.js';
+import { store, api, refreshItems, refreshPosts, refreshSystem, startSync, isStarred, setStar } from './store.js';
 import { player, renderBar, bindBar, restorePlayer } from './player.js';
 import { uploads, entriesFromDrop } from './uploads.js';
+import HomeView from './views/home.js';
 import LibraryView from './views/library.js';
 import ItemView from './views/item.js';
 import UploadView from './views/upload.js';
 import PublishView from './views/publish.js';
 import DesignView from './views/design.js';
 import SettingsView from './views/settings.js';
+import BandView from './views/band.js';
+import DiscoverView from './views/discover.js';
 
 const app = document.getElementById('app');
-const VIEWS = { library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, settings: SettingsView };
+const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, settings: SettingsView };
+const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', settings: 'Settings' };
 let current = null;
 
 document.addEventListener('vault:toast', e => toast(e.detail.msg, e.detail.kind));
@@ -36,6 +40,7 @@ async function boot() {
     e.preventDefault();
     go(a.getAttribute('href'));
   });
+  bindStars();
   window.addEventListener('vault:route', route);
   window.addEventListener('popstate', route);
   window.addEventListener('hashchange', route);
@@ -87,13 +92,16 @@ function renderSetup(here) {
 function renderShell() {
   app.innerHTML = html`<div class="shell">
     <aside class="side">
-      <a class="brand" href="#/library"><span class="brand-mark" id="brandMark" aria-hidden="true"></span><span><b>Vault</b><small>Love Said Demeter</small></span></a>
+      <a class="brand" href="#/home"><span class="brand-mark" id="brandMark" aria-hidden="true"></span><span><b>Vault</b><small>Love Said Demeter</small></span></a>
       <nav class="nav" aria-label="Vault">
+        <a href="#/home" data-nav="home">${icon('home')}<span>Home</span></a>
         <a href="#/library" data-nav="library">${icon('library')}<span>Library</span><span class="count" id="navCount"></span></a>
         <a href="#/upload" data-nav="upload">${icon('upload')}<span>Upload</span><span class="badge" id="navUp" hidden></span></a>
         <a href="#/publish" data-nav="publish">${icon('send')}<span>Publishing</span><span class="count" id="navPosts"></span></a>
         <div class="nav-label">Fan app</div>
         <a href="#/design" data-nav="design">${icon('palette')}<span>App design</span></a>
+        <a href="#/band" data-nav="band">${icon('people')}<span>Band pages</span></a>
+        <a href="#/discover" data-nav="discover">${icon('compass')}<span>Discover</span></a>
         <a href="/fan/" target="_blank" rel="noopener">${icon('external')}<span>Open fan app</span></a>
         <div class="nav-label">Band</div>
         <a href="#/settings" data-nav="settings">${icon('settings')}<span>Settings</span></a>
@@ -166,11 +174,36 @@ function bindGlobalDrop() {
   });
 }
 
+// ---------- stars ----------
+// One handler for every star on every screen. Stars update in place, so nothing is redrawn under your finger.
+function bindStars() {
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-star]');
+    if (!b || e.defaultPrevented) return;
+    e.preventDefault();
+    const id = b.dataset.star, on = !isStarred(id);
+    try {
+      await setStar(id, on);
+      if (on) toast('Starred. It’s on your Home now.');
+    } catch (err) { toast(err.message, 'err'); }
+  });
+  store.subscribe(what => {
+    if (what !== 'mine' && what !== 'items') return;
+    for (const b of document.querySelectorAll('[data-star]')) {
+      const on = isStarred(b.dataset.star);
+      if (b.classList.contains('on') === on) continue;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.title = on ? 'Starred: on your Home' : 'Star it: it shows on your Home';
+    }
+  });
+}
+
 // ---------- routing ----------
 function parseHash() {
   const [pathPart, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name, id] = pathPart.split('/');
-  return { name: VIEWS[name] ? name : 'library', id: id ? decodeURIComponent(id) : null, query: new URLSearchParams(query) };
+  return { name: VIEWS[name] ? name : 'home', id: id ? decodeURIComponent(id) : null, query: new URLSearchParams(query) };
 }
 
 let routed = null;
@@ -190,7 +223,7 @@ function route() {
   const host = document.createElement('div');
   view.append(host);
   current = VIEWS[r.name](host, r) || null;
-  document.title = `${{ library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', settings: 'Settings' }[r.name]} · Vault`;
+  document.title = `${TITLES[r.name]} · Vault`;
   view.focus({ preventScroll: true });
 }
 
