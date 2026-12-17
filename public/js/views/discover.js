@@ -16,8 +16,8 @@ export default function DiscoverView(root) {
 
   root.innerHTML = html`<div class="page discover-page">
     <div class="page-head">
-      <div><h1>Discover</h1><p>The fan app’s Discover tab: a Jam of the Week and each member’s top picks. Changes show on the fan app right away. Fans only ever see recordings that are on the fan app.</p></div>
-      <div class="head-acts"><a class="btn" href="/fan/#/discover" target="_blank" rel="noopener">${icon('external', 15)} Open in the fan app</a></div>
+      <div><h1>Discover</h1><p>The fan app’s Discover tab: a Jam of the Week and each member’s top picks. Everything saves on its own and shows on the fan app right away: there’s nothing to publish. Fans only ever see recordings that are on the fan app.</p></div>
+      <div class="head-acts"><span class="saved disc-saved" id="dsaved" role="status"></span><a class="btn" href="/fan/#/discover" target="_blank" rel="noopener">${icon('external', 15)} Open in the fan app</a></div>
     </div>
     <div class="disc-grid">
       <section class="card" id="jotw"><span class="spinner"></span> Loading…</section>
@@ -123,18 +123,37 @@ export default function DiscoverView(root) {
     saveName.flush();
     return Promise.all(pending);
   }
+  // "Saving…", then "Saved", at the top of the screen, so it's clear nothing else needs doing.
+  let busy = 0;
+  function showSaving() {
+    const el = $('#dsaved', root);
+    clearTimeout(el.t);
+    el.innerHTML = html`<span class="spinner"></span> Saving…`.s;
+  }
+  function track(p) {
+    busy++;
+    showSaving();
+    p.then(ok => {
+      if (--busy) return;
+      const el = $('#dsaved', root);
+      el.innerHTML = ok ? html`${icon('check', 13)} Saved. Live on the fan app.`.s : '';
+      el.t = setTimeout(() => { el.textContent = ''; }, 4000);
+    });
+    return p;
+  }
   async function call(method, url, body) {
     await flushTyping();
-    try { take(await api(method, url, body)); render(); return true; } catch (e) { toast(e.message, 'err'); return false; }
+    return track(api(method, url, body).then(r => { take(r); render(); return true; }, e => { toast(e.message, 'err'); return false; }));
   }
   const savePicks = () => call('PUT', '/api/discover/picks', { list: myList });
   // Typing saves on its own, without redrawing what you're typing in.
   function quietSave(method, url, body) {
     const p = api(method, url, body)
-      .then(r => { const mine = myList; take(r); myList = mine; })
-      .catch(e => toast(e.message, 'err'))
+      .then(r => { const mine = myList; take(r); myList = mine; return true; })
+      .catch(e => { toast(e.message, 'err'); return false; })
       .finally(() => pending.delete(p));
     pending.add(p);
+    track(p);
   }
   const savePickNotes = debounce(() => quietSave('PUT', '/api/discover/picks', { list: myList }), 700);
   const saveName = debounce(v => quietSave('PUT', '/api/discover/picks', { name: v }), 700);
@@ -146,6 +165,7 @@ export default function DiscoverView(root) {
   root.addEventListener('input', e => {
     if (!d) return;
     const t = e.target;
+    if (t.dataset.note || t.dataset.pknote || t.id === 'pname') showSaving();
     if (t.dataset.note) noteSaver(t.dataset.note)(t.value);
     else if (t.dataset.pknote) { myList[Number(t.dataset.pknote)].note = t.value; savePickNotes(); }
     else if (t.id === 'pname') saveName(t.value);

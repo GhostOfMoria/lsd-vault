@@ -4,6 +4,8 @@
 //   - on a GitHub install, pulls updates before each start;
 //   - starts the server, and starts it again right away after an update (exit code 75);
 //   - after a crash, starts it again 30 seconds later;
+//   - if an update sent from another PC (server/remote-update.js) crashes within 2 minutes of starting,
+//     puts the old files back from update-backup\ and starts the old version;
 //   - stops when the server stops on purpose (exit code 0).
 // Everything the Vault prints goes to logs\vault.log (the previous log is kept as logs\vault.old.log).
 //
@@ -59,6 +61,36 @@ function pullUpdates() {
   else log(`Couldn't get updates right now (${(r.stderr || r.error?.message || 'no answer').trim()}). Starting the version already here.`);
 }
 
+// Undo an update sent from another PC that doesn't run. update-backup\pending.json lists the files it
+// changed (old copies are next to it) and added. Only used while that update is still unconfirmed.
+function rollBack() {
+  const dir = path.join(ROOT, 'update-backup');
+  const pendingFile = path.join(dir, 'pending.json');
+  let p;
+  try { p = JSON.parse(fs.readFileSync(pendingFile, 'utf8')); } catch { return false; }
+  const inside = rel => {
+    const full = path.resolve(ROOT, String(rel));
+    return full.startsWith(ROOT + path.sep) && !rel.includes('..') ? full : null;
+  };
+  let installed = null;
+  try { installed = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8')).commit; } catch { /* none */ }
+  // Something else was installed since (a Drive zip): leave it alone.
+  if (installed !== p?.to?.commit) { fs.renameSync(pendingFile, path.join(dir, 'confirmed.json')); return false; }
+  for (const rel of p.changed || []) {
+    const dest = inside(rel);
+    if (dest) fs.copyFileSync(path.join(dir, ...String(rel).split('/')), dest);
+  }
+  for (const rel of p.added || []) {
+    const dest = inside(rel);
+    if (dest) fs.rmSync(dest, { force: true });
+  }
+  if (fs.existsSync(path.join(dir, 'version.json'))) fs.copyFileSync(path.join(dir, 'version.json'), path.join(ROOT, 'version.json'));
+  else fs.rmSync(path.join(ROOT, 'version.json'), { force: true });
+  fs.renameSync(pendingFile, path.join(dir, 'rolled-back.json'));
+  log(`The update ${p.to.commit} didn't run, so the old version (${p.from?.commit || 'unknown'}) is back.`);
+  return true;
+}
+
 function runServer() {
   return new Promise(resolve => {
     const out = fs.openSync(LOG, 'a');
@@ -81,9 +113,15 @@ for (;;) {
   }
   pullUpdates();
   log('Starting the Vault.');
+  const started = Date.now();
   const code = await runServer();
   if (code === UPDATE_EXIT_CODE) { log('Installing an update...'); continue; }
   if (code === 0) { log('The Vault was stopped on purpose.'); break; }
+  let undone = false;
+  if (Date.now() - started < 120_000) {
+    try { undone = rollBack(); } catch (e) { log(`Couldn't put the old version back: ${e.message}`); }
+  }
+  if (undone) continue;
   log(`The Vault stopped unexpectedly (exit code ${code}). It will start again in 30 seconds.`);
   await sleep(30_000);
 }

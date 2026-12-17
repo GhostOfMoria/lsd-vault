@@ -91,10 +91,46 @@ export default function SettingsView(root) {
 
   let updating = false;
   const clockHour = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+  // Sending updates from another PC (tools/send-update.mjs) needs a deploy key. Infrastructure members only.
+  let dk = null, dkLoading = false;
+  async function loadKey() {
+    dkLoading = true;
+    try { dk = await api('GET', '/api/system/deploy-key'); } catch { dk = null; }
+    renderUpdates();
+  }
+  const sendSection = () => html`<div class="deploy">
+      <h3>Send updates from another PC</h3>
+      <p class="faint small">Whoever works on the Vault can send a new version straight here from their own PC, over Tailscale or the studio network, with <b>Send to studio</b>. The new version has to start before it’s installed. If it crashes right after, the old one comes back on its own.</p>
+      ${!dk ? html`<p class="faint small"><span class="spinner"></span> Loading…</p>`
+        : dk.on ? html`<p class="small">${icon('check', 14)} On. Key made ${new Date(dk.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} by ${dk.createdBy} · ${dk.lastUsed ? `last used ${timeAgo(dk.lastUsed)}` : 'not used yet'}.</p>
+            <div class="deploy-acts"><button class="btn sm" id="dkNew">${icon('refresh', 14)} Make a new key</button><button class="btn sm danger" id="dkOff">Turn off</button></div>`
+        : html`<div class="deploy-acts"><button class="btn sm" id="dkNew">${icon('plus', 14)} Make a deploy key</button></div>`}
+    </div>`;
+  function showKey(key) {
+    const d = document.createElement('dialog');
+    d.innerHTML = html`<form method="dialog">
+      <h2>Your deploy key</h2>
+      <p>Copy it now: the Vault won’t show it again. Paste it into <b>Send to studio</b> on the PC that sends updates when it asks. Anyone with this key can install code on the studio PC, so keep it to yourself.</p>
+      <div class="fold-pick" style="margin-top:14px"><input type="text" readonly id="dkVal" value="${key}" aria-label="Deploy key" style="font-family:var(--mono);font-size:12.5px"><button type="button" class="btn" id="dkCopy">${icon('copy', 15)} Copy</button></div>
+      <div class="acts"><button class="btn primary" value="ok">Done</button></div></form>`.s;
+    document.body.append(d);
+    d.addEventListener('close', () => d.remove());
+    d.querySelector('#dkCopy').addEventListener('click', async () => {
+      const i = d.querySelector('#dkVal');
+      i.select();
+      // The Vault is opened over plain http on the band's network, where the newer clipboard API may be missing.
+      try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(key); else document.execCommand('copy'); toast('Copied.'); }
+      catch { toast('Select the key and copy it by hand.', 'err'); }
+    });
+    d.showModal();
+  }
+
   function renderUpdates() {
     const u = store.system?.update;
     if (!u) return;
     const c = u.current;
+    const sending = infra && !u.isClone;
+    if (sending && !dk && !dkLoading) loadKey();
     $('#updates', root).innerHTML = html`
       <div class="card-head"><div><h2>Updates</h2><p>New versions of the Vault and the fan app arrive from GitHub on their own.</p></div>${infra && u.isClone ? html`<button class="btn ghost sm" id="updateNow" ${updating ? 'disabled' : ''}>${updating ? html`<span class="spinner"></span> Updating…` : html`${icon('refresh', 14)} Check now`}</button>` : ''}</div>
       ${u.isClone
@@ -109,8 +145,9 @@ export default function SettingsView(root) {
         : u.source === 'download'
           ? html`<dl class="kv">
               <dt>Installed</dt><dd>${c ? html`<span class="code">${c.commit}</span> from ${new Date(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}<br><span class="faint small">${c.subject}</span>` : 'Unknown'}</dd>
-              <dt>How to update</dt><dd>This Vault was installed from a download. To update it, download the newest Vault zip from the band’s Drive on the studio PC, extract it, and double-click <span class="code">install-vault.cmd</span> in it. Recordings, accounts and settings stay as they are.</dd>
-            </dl>`
+              <dt>How to update</dt><dd>This Vault was installed from a download. To update it, download the newest Vault zip from the band’s Drive on the studio PC, extract it, and double-click <span class="code">install-vault.cmd</span> in it. Or send it from another PC (below). Recordings, accounts and settings stay as they are.</dd>
+            </dl>
+            ${sending ? sendSection() : ''}`
           : html`<div class="notice">${icon('info', 16)}<span>This copy of the Vault wasn’t installed with the installer, so it can’t tell which version it is or update itself. The README explains how to install it.</span></div>`}`.s;
   }
 
@@ -173,6 +210,19 @@ export default function SettingsView(root) {
         await refreshSystem();
         renderSystem();
         toast(store.system.tools.ffmpeg ? 'ffmpeg found.' : 'Still no ffmpeg. Restart the Vault after installing it.');
+      }
+      if (e.target.closest('#dkNew')) {
+        if (dk?.on && !(await confirmDialog({ title: 'Make a new deploy key?', body: 'The old key stops working. The PC that sends updates needs the new one.', ok: 'Make a new key' }))) return;
+        const r = await api('POST', '/api/system/deploy-key');
+        dk = { on: true, createdAt: r.createdAt, createdBy: r.createdBy, lastUsed: r.lastUsed };
+        renderUpdates();
+        showKey(r.key);
+      }
+      if (e.target.closest('#dkOff')) {
+        if (!(await confirmDialog({ title: 'Turn off sending updates?', body: 'The deploy key stops working. Updates can still come from the Drive zip.', ok: 'Turn off', danger: true }))) return;
+        dk = await api('DELETE', '/api/system/deploy-key');
+        renderUpdates();
+        toast('Sending updates from other PCs is off.');
       }
       if (e.target.closest('#updateNow') && !updating) {
         const old = store.system.update.current?.commit;

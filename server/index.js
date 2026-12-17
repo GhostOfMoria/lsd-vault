@@ -18,6 +18,7 @@ import { createJobs } from './jobs.js';
 import { sanitizeTheme, themeOptions } from './theme.js';
 import { createUpdater } from './updater.js';
 import { registerFeatures } from './features.js';
+import { registerRemoteUpdate } from './remote-update.js';
 
 const VERSION = '0.1.0';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -683,6 +684,8 @@ route('GET', '/api/activity', ({ res }) => sendJSON(res, 200, {
 
 // ----- Home (stars and plays), Band pages, Discover (Jam of the Week, top picks): see features.js -----
 const features = registerFeatures({ route, db, P, getItem, needItem, userName, activity });
+// Updates sent from a band member's PC (tools/send-update.mjs), for a studio PC that can't reach GitHub.
+const remoteUpdate = registerRemoteUpdate({ route, db, root: ROOT, updater, activity, userName });
 
 // ----- fan app (public) -----
 // Only what the band has published is visible here. Band-only items never appear.
@@ -793,6 +796,7 @@ server.on('error', e => {
 server.listen(config.port, config.host, async () => {
   await jobs.start();
   await updater.start();
+  remoteUpdate.start();
   const lines = [
     '',
     '  Love Said Demeter Vault is running.',
@@ -804,7 +808,7 @@ server.listen(config.port, config.host, async () => {
   lines.push(`  ffmpeg:         ${jobs.tools.ffmpeg ? 'found' : 'not installed (WAV files still get waveforms)'}`);
   const u = updater.state;
   lines.push(`  Version:        ${u.current ? `${u.current.commit} (${u.current.date.slice(0, 10)})` : VERSION}`);
-  lines.push(`  Updates:        ${!u.isClone ? (u.source === 'download' ? 'by download: run install-vault.cmd from a newer Vault zip' : 'off (not installed from GitHub)')
+  lines.push(`  Updates:        ${!u.isClone ? (u.source === 'download' ? 'by download (install-vault.cmd from a newer zip), or sent from another PC' : 'off (not installed from GitHub), or sent from another PC')
     : !u.enabled ? 'off (autoUpdate is false in config.json)'
     : u.canRestart ? `checks GitHub every night at ${u.hour}:00 and installs on its own`
     : `checks every night at ${u.hour}:00, but installs only when started with start-vault.cmd`}`);

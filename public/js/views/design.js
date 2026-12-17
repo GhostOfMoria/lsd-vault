@@ -255,6 +255,7 @@ export default function DesignView(root) {
           ${fontPicker('dates')}
           <div class="row-2">${range('type.baseSize', 'Text size', 14, 20, 1, fmts.px)}${range('type.headingScale', 'Heading size', 0.7, 1.5, 0.05, fmts.x)}</div>
           <div class="row-2">${range('type.headingTracking', 'Heading letter spacing', -0.05, 0.2, 0.01, fmts.em)}${seg('type.headingCase', [['none', 'Aa'], ['uppercase', 'AA']], 'Heading case')}</div>
+          <div class="row-2">${seg('type.headingWeight', [[400, 'Regular'], [700, 'Bold']], 'Heading weight')}<p class="faint small" style="align-self:end">Some heading fonts only come in one weight. They look the same either way.</p></div>
         </div>
       </section>
 
@@ -304,7 +305,7 @@ export default function DesignView(root) {
   }
 
   // ---------- events ----------
-  const NUMERIC = new Set(['layout.archiveColumns']);
+  const NUMERIC = new Set(['layout.archiveColumns', 'type.headingWeight']);
   root.addEventListener('input', e => {
     const k = e.target.dataset.k;
     if (!k || !state) return;

@@ -3,8 +3,14 @@
 
 // Google Fonts, grouped by feel for the App design dropdowns. Every name was checked against
 // fonts.googleapis.com. Color fonts (Nabla, Honk, Bungee Spice) are left out: they ignore the theme colors.
-// Body fonts need weights 400, 600 and 700 (the browser fills in a missing 600).
+// Body fonts need weights 400, 600 and 700 (the browser fills in a missing 600). Heading fonts are loaded
+// at 400 and 700; a font without a bold just shows regular (headings never fake a bold).
 export const DISPLAY_FONT_GROUPS = {
+  // The band's choice for headings (Dec 2026), after the logo's lettering.
+  'Sci-fi': [
+    'Oxanium', 'Michroma', 'Orbitron', 'Chakra Petch', 'Tektur', 'Audiowide', 'Quantico', 'Aldrich', 'Electrolize',
+    'Jura', 'Exo 2', 'Turret Road', 'Bruno Ace', 'Zen Dots', 'Syncopate'
+  ],
   'Psychedelic and groovy': [
     'Shrikhand', 'Monoton', 'Bungee Shade', 'Fascinate', 'Fascinate Inline', 'Rampart One', 'Rubik Glitch',
     'Rubik Beastly', 'Rubik Wet Paint', 'Rubik Puddles', 'Rubik Moonrocks', 'Rubik Vinyl', 'Rubik Doodle Shadow',
@@ -65,7 +71,7 @@ const LOGO_RE = /^logo-[\w-]+\.(png|jpe?g|webp|gif)$/;
 
 export const DEFAULT_THEME = {
   brand: { name: 'Love Said Demeter', tagline: 'Live improvised jams, straight from the studio', logo: '', showName: true },
-  type: { display: 'Shrikhand', body: 'Inter', dates: 'Oxanium', baseSize: 16, headingScale: 1, headingCase: 'none', headingTracking: 0 },
+  type: { display: 'Oxanium', body: 'Inter', dates: 'Oxanium', headingWeight: 700, baseSize: 16, headingScale: 1, headingCase: 'none', headingTracking: 0 },
   color: { bg: '#0b0614', panel: '#160a2a', panelOpacity: 0.84, text: '#fff6ea', muted: '#cbbfdc', accent: '#d4ff4a', accent2: '#ff4fb4' },
   background: { effect: 'liquid', palette: 'Nebula', speed: 1, dim: 0.2, calmDefault: false },
   layout: {
@@ -110,6 +116,7 @@ export function sanitizeTheme(input) {
       display: pick(type.display, DISPLAY_FONTS, D.type.display),
       body: pick(type.body, BODY_FONTS, D.type.body),
       dates: pick(type.dates, DATE_FONTS, D.type.dates),
+      headingWeight: pick(type.headingWeight, [400, 700], D.type.headingWeight),
       baseSize: num(type.baseSize, 14, 20, D.type.baseSize),
       headingScale: num(type.headingScale, 0.7, 1.5, D.type.headingScale),
       headingCase: pick(type.headingCase, ['none', 'uppercase'], D.type.headingCase),

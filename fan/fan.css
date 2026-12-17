@@ -2,7 +2,7 @@
 :root {
   --bg: #0b0614; --panel: rgba(22, 10, 42, 0.84); --panel-solid: #160a2a; --text: #fff6ea; --muted: #cbbfdc;
   --accent: #d4ff4a; --accent2: #ff4fb4; --accent-ink: #140d00;
-  --radius: 18px; --display: 'Shrikhand', cursive; --body: 'Inter', system-ui, sans-serif; --dates: 'Oxanium', var(--body);
+  --radius: 18px; --display: 'Oxanium', sans-serif; --body: 'Inter', system-ui, sans-serif; --dates: 'Oxanium', var(--body);
   --base: 16px; --h-scale: 1; --h-case: none; --h-track: 0em; --gap: 14px; --pad: 18px;
   color-scheme: dark;
 }
@@ -34,7 +34,8 @@ button { font: inherit; color: inherit; }
 /* No pinch or double-tap zoom. Scrolling still works. */
 html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
 
-h1, h2, h3, .display { font-family: var(--display); font-weight: 400; text-transform: var(--h-case); letter-spacing: var(--h-track); margin: 0; line-height: 1.1; }
+/* Headings: the design's heading font and weight. No fake bold for fonts that come in one weight. */
+h1, h2, h3, .display { font-family: var(--display); font-weight: var(--h-weight, 400); font-synthesis: none; text-transform: var(--h-case); letter-spacing: var(--h-track); margin: 0; line-height: 1.1; }
 h1 { font-size: calc(34px * var(--h-scale)); }
 h2 { font-size: calc(24px * var(--h-scale)); }
 h3 { font-size: calc(19px * var(--h-scale)); }

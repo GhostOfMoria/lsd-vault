@@ -66,6 +66,7 @@ function applyTheme(t) {
   r.setProperty('--dates', `'${t.type.dates || 'Oxanium'}', var(--body)`);
   r.setProperty('--base', `${t.type.baseSize}px`);
   r.setProperty('--h-scale', t.type.headingScale);
+  r.setProperty('--h-weight', t.type.headingWeight || 400);
   r.setProperty('--h-case', t.type.headingCase);
   r.setProperty('--h-track', `${t.type.headingTracking}em`);
   r.setProperty('--radius', `${t.layout.radius}px`);
@@ -75,9 +76,9 @@ function applyTheme(t) {
   document.documentElement.dataset.card = t.layout.cardStyle;
   document.querySelector('meta[name="theme-color"]').content = c.bg;
   // One request for all three fonts. The same family twice would be refused, so weights are merged.
-  const fams = new Map([[t.type.display, '400']]);
+  const fams = new Map([[t.type.display, '400;700']]);
   for (const [f, w] of [[t.type.body, '400;600;700'], [t.type.dates || 'Oxanium', '400;700']]) fams.set(f, fams.has(f) ? '400;600;700' : w);
-  const fonts = `https://fonts.googleapis.com/css2?${[...fams].map(([f, w]) => `family=${f.replace(/ /g, '+')}${w === '400' ? '' : ':wght@' + w}`).join('&')}&display=swap`;
+  const fonts = `https://fonts.googleapis.com/css2?${[...fams].map(([f, w]) => `family=${f.replace(/ /g, '+')}:wght@${w}`).join('&')}&display=swap`;
   if ($('#fonts').href !== fonts) $('#fonts').href = fonts;
 
   const bg = t.background;

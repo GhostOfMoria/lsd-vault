@@ -1,5 +1,5 @@
 /* Love Said Demeter Vault: the band's studio tool. Calm and dark so the work stays easy to read,
-   with the fan app's colors, a warm 70s heading font, and a sci-fi date font after the band's logo. */
+   with the fan app's colors and a sci-fi heading font after the band's logo. */
 :root {
   --bg: #111015;
   --side: #0b0a0f;
@@ -27,10 +27,10 @@
   --pink: #ff6fbf;
   --orange: #ffb054;
   --cyan: #5ee6f0;
-  /* Headings: Fraunces (soft). Dates: Oxanium (squared, sci-fi, like the logo's lettering). Text: Figtree.
-     All from Google Fonts; without the internet the fallbacks look fine. */
-  --display: "Fraunces", "Iowan Old Style", Georgia, serif;
-  --dates: "Oxanium", "Bahnschrift", "DIN Alternate", var(--display);
+  /* Headings and dates: Oxanium (squared, sci-fi, like the logo's lettering). Text: Figtree.
+     Both from Google Fonts; without the internet the fallbacks look fine. */
+  --display: "Oxanium", "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+  --dates: var(--display);
   --font: "Figtree", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
   color-scheme: dark;
@@ -319,7 +319,12 @@ input[type="color"] { width: 38px; height: 38px; border: 1px solid var(--line-2)
 .sel-n { font-weight: 600; font-size: 13.5px; }
 .sel-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .fold-pick { display: flex; gap: 8px; }
-.fold-pick select { flex: 1; min-width: 0; }
+.fold-pick select, .fold-pick input { flex: 1; min-width: 0; }
+/* Settings > Updates: sending updates from another PC */
+.deploy { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.deploy h3 { font-family: var(--display); font-size: 15px; }
+.deploy .small svg { color: var(--accent); vertical-align: -2px; }
+.deploy-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 /* The folder list in the Move to… dialog. (Not .fpick: that is the App design font dropdown.) */
 .folder-list { max-height: min(50vh, 380px); overflow: auto; margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
 .fpick-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; cursor: pointer; }
@@ -389,6 +394,11 @@ input[type="color"] { width: 38px; height: 38px; border: 1px solid var(--line-2)
 .file .fi b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file .fi span { font-size: 12px; color: var(--faint); }
 .saved { font-size: 12px; color: var(--faint); display: inline-flex; align-items: center; gap: 5px; }
+/* Discover saves on its own: a small floating note says so, wherever you are scrolled to. */
+.disc-saved { position: fixed; z-index: 55; left: calc(50% + 120px); bottom: 96px; transform: translateX(-50%); padding: 7px 14px; border-radius: 99px; background: var(--panel-3); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); color: var(--text); font-size: 12.5px; white-space: nowrap; pointer-events: none; }
+.disc-saved:empty { display: none; }
+.disc-saved svg { color: var(--accent); }
+.disc-saved .spinner { width: 12px; height: 12px; }
 
 /* ---------- upload ---------- */
 .dropzone { border: 1.5px dashed var(--line-2); border-radius: 18px; padding: 44px 20px; text-align: center; background: var(--panel); transition: border-color .15s, background .15s; }
@@ -494,7 +504,7 @@ input[type="color"] { width: 38px; height: 38px; border: 1px solid var(--line-2)
 .member .who span { color: var(--faint); font-size: 12.5px; }
 .kv { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 14px; font-size: 13px; }
 .kv dt { color: var(--muted); }
-.kv dd { margin: 0; word-break: break-all; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
 code, .code { font-family: var(--mono); font-size: 12.5px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
 pre.code { display: block; padding: 10px 12px; white-space: pre-wrap; margin: 8px 0 0; }
 .activity { display: grid; gap: 0; }
@@ -667,8 +677,11 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2
 .wk-body textarea { min-height: 58px; font-size: 13px; }
 .wk-empty { color: var(--faint); font-size: 13px; align-self: center; }
 .wk-empty b { color: var(--muted); }
-.wk-item { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.wk-t { flex: 1; min-width: 0; }
+/* A recording line (Jam of the Week, top picks). The title and date get the room; when the line is
+   narrow, the access pill drops underneath instead of squeezing the text into a column of single words. */
+.wk-item { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+.wk-t { flex: 1 1 160px; min-width: 0; }
+.wk-t > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-t a { display: block; font-weight: 600; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-t a:hover { text-decoration: underline; }
 .wk-free { align-items: flex-start; }
@@ -680,7 +693,12 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2
 .wk-pastrow:first-of-type { margin-top: 8px; }
 .wk-pastrow span { width: 110px; flex: none; }
 .picks { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
-.pk { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+/* A top pick: the number and the buttons share the top line; the recording gets the full width below
+   (side by side, the text was squeezed into a column of single words on phones). */
+.pk { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-areas: 'n . acts' 'body body body'; gap: 6px 10px; align-items: start; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.pk-n { grid-area: n; }
+.pk-acts { grid-area: acts; margin: -2px -4px 0 0; }
+.pk-body { grid-area: body; }
 .pk-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12.5px; margin-top: 2px; }
 .pk-body { display: grid; gap: 8px; min-width: 0; }
 .pk-body input { height: 34px; font-size: 13px; }
@@ -714,6 +732,7 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2
   .pl-seek { order: -1; }
   .side { padding-top: max(8px, env(safe-area-inset-top)); }
   #toasts { bottom: calc(150px + env(safe-area-inset-bottom)); left: 16px; right: 16px; }
+  .disc-saved { left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); }
   .pl-right { display: none; }
   .pl-mid { display: contents; }
   .pl-btns { gap: 2px; }

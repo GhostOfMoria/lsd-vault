@@ -41,6 +41,12 @@ export function openStore(vaultDir, backupDir) {
   if (!data.theme) data.theme = { draft: structuredClone(DEFAULT_THEME), live: structuredClone(DEFAULT_THEME), publishedAt: null, publishedBy: null };
   data.theme.draft = sanitizeTheme(data.theme.draft);
   data.theme.live = sanitizeTheme(data.theme.live);
+  // Once (Dec 2026): the band chose the sci-fi font for headings. A design still on the old default
+  // (Shrikhand) switches to Oxanium; a heading font someone picked on purpose stays.
+  if (!data.theme.sciFiHeadings) {
+    for (const k of ['draft', 'live']) if (data.theme[k].type.display === 'Shrikhand') data.theme[k].type.display = 'Oxanium';
+    data.theme.sciFiHeadings = true;
+  }
 
   // Drop expired sessions.
   const now = Date.now();
