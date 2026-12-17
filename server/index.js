@@ -78,14 +78,24 @@ const needFolder = id => getFolder(id) || fail(404, 'That folder is no longer in
 // Where something goes: null is the top of the Library.
 const folderTarget = id => (id === null || id === undefined || id === '' ? null : needFolder(String(id)).id);
 const folderLabel = id => (id ? `“${getFolder(id)?.name || 'a folder'}”` : 'the top of the Library');
+// A session folder belongs to one recording date (folder.day). It sits inside that session in the
+// Library and only holds recordings from that date. Folders without a day are the band's own folders.
+const dayOf = f => f?.day || null;
+// Where a recording really sits: a session folder only counts when the dates match; otherwise the
+// recording shows in the folder around it.
+const homeFor = (folderId, recordedOn) => {
+  const f = getFolder(folderId);
+  return f && f.day && f.day !== recordedOn ? (getFolder(f.parentId)?.id || null) : (f?.id || null);
+};
 function folderName(v) {
   const name = String(v ?? '').replace(/[\s\u0000-\u001f]+/g, ' ').trim().slice(0, 80);
   if (!name) fail(400, 'Give the folder a name.');
   return name;
 }
-const siblings = (parentId, except) => folders().filter(f => f !== except && f.parentId === parentId);
-function checkFreeName(name, parentId, except = null) {
-  if (siblings(parentId, except).some(f => f.name.toLowerCase() === name.toLowerCase())) fail(409, `There’s already a folder called “${name}” there.`);
+// Names only clash with folders in the same place: same parent and same session (or both without one).
+const siblings = (parentId, except, day = dayOf(except)) => folders().filter(f => f !== except && f.parentId === parentId && dayOf(f) === day);
+function checkFreeName(name, parentId, except = null, day = dayOf(except)) {
+  if (siblings(parentId, except, day).some(f => f.name.toLowerCase() === name.toLowerCase())) fail(409, `There’s already a folder called “${name}” there.`);
 }
 // "Basement", then "Basement (2)", for folders that land next to one with the same name.
 function freeName(name, parentId, except) {
@@ -261,11 +271,14 @@ route('POST', '/api/folders', async ({ req, res, user }) => {
   const b = await readJSON(req);
   const parentId = folderTarget(b.parentId);
   const name = folderName(b.name);
-  checkFreeName(name, parentId);
+  const day = b.day == null || b.day === '' ? null : String(b.day);
+  if (day && !isISODate(day)) fail(400, 'Use a real date.');
+  if (dayOf(getFolder(parentId))) fail(400, 'A session folder can’t hold other folders.');
+  checkFreeName(name, parentId, null, day);
   if (folders().length >= 5000) fail(400, 'The Vault has too many folders. Remove some first.');
-  const folder = { id: newId(), name, parentId, createdBy: user.id, createdAt: Date.now() };
+  const folder = { id: newId(), name, parentId, ...(day ? { day } : {}), createdBy: user.id, createdAt: Date.now() };
   folders().push(folder);
-  activity(user, `${user.name} made the folder “${name}” in ${folderLabel(parentId)}`);
+  activity(user, `${user.name} made the folder “${name}” in ${day ? `the ${day} session in ` : ''}${folderLabel(parentId)}`);
   sendJSON(res, 201, { folder, folders: folders() });
 });
 
@@ -304,6 +317,12 @@ route('POST', '/api/library/move', async ({ req, res, user }) => {
   const its = list(b.items).map(getItem).filter(Boolean);
   const fos = list(b.folders).map(getFolder).filter(Boolean);
   for (const f of fos) if (to && isWithin(to, f.id)) fail(400, `“${f.name}” can’t go inside itself.`);
+  const target = getFolder(to);
+  if (target?.day) {
+    if (fos.length) fail(400, 'A session folder can’t hold other folders.');
+    const wrong = its.find(i => i.recordedOn !== target.day);
+    if (wrong) fail(400, `“${target.name}” only holds recordings from its own session. “${wrong.title}” is from another day.`);
+  }
   const now = Date.now();
   for (const f of fos) if (f.parentId !== to) { f.name = freeName(f.name, to, f); f.parentId = to; }
   for (const i of its) if (i.folderId !== to) { i.folderId = to; i.updatedAt = now; }
@@ -353,11 +372,10 @@ async function receiveUpload({ req, res, user }) {
   const got = (await fsp.stat(tmp)).size;
   if (gone || req.socket.destroyed) { await fsp.rm(tmp, { force: true }); return; }
   if (got !== size) { await fsp.rm(tmp, { force: true }); fail(400, 'The upload was cut off. Try again.'); }
-  const folderId = getFolder(decodeHeader(h['x-folder-id']))?.id || null;
-
   const guessed = guessDate(fromPath);
   const lm = Number(h['x-last-modified']);
   const recordedOn = guessed || localDate(lm > 0 ? lm : Date.now());
+  const folderId = homeFor(decodeHeader(h['x-folder-id']), recordedOn);
   const dest = await uniquePath(dateFolder(LIB, recordedOn), safeName(name));
   await moveFile(tmp, dest);
   const item = newItem({ id, kind, name, dest, size, recordedOn, dateFrom: guessed ? 'name' : 'file', user, title: titleFromName(name), folderId });
@@ -421,9 +439,12 @@ route('PATCH', '/api/items/:id', async ({ req, res, params, user }) => {
     if (!jobs.isBusy(item.id)) await relocate(item, b.recordedOn);
     item.recordedOn = b.recordedOn;
     item.dateFrom = 'manual';
+    // A new date takes it out of its old session's folder.
+    item.folderId = homeFor(item.folderId, item.recordedOn);
   }
   if ('folderId' in b) {
     const to = folderTarget(b.folderId);
+    if (dayOf(getFolder(to)) && getFolder(to).day !== item.recordedOn) fail(400, `“${getFolder(to).name}” only holds recordings from its own session.`);
     if (to !== item.folderId) { item.folderId = to; activity(user, `${user.name} moved “${item.title}” to ${folderLabel(to)}`, item.id); }
   }
   if (b.fan && typeof b.fan === 'object') applyFan(item, b.fan, user);

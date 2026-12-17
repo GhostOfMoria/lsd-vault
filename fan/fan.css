@@ -2,7 +2,7 @@
 :root {
   --bg: #0b0614; --panel: rgba(22, 10, 42, 0.84); --panel-solid: #160a2a; --text: #fff6ea; --muted: #cbbfdc;
   --accent: #d4ff4a; --accent2: #ff4fb4; --accent-ink: #140d00;
-  --radius: 18px; --display: 'Shrikhand', cursive; --body: 'Inter', system-ui, sans-serif;
+  --radius: 18px; --display: 'Shrikhand', cursive; --body: 'Inter', system-ui, sans-serif; --dates: 'Oxanium', var(--body);
   --base: 16px; --h-scale: 1; --h-case: none; --h-track: 0em; --gap: 14px; --pad: 18px;
   color-scheme: dark;
 }
@@ -28,6 +28,11 @@ button { font: inherit; color: inherit; }
 .logo .mark { width: 34px; height: 34px; border-radius: 50%; flex: none; background: conic-gradient(from 210deg, var(--accent2), #ffb84a, var(--accent), #4af0ff, #9a5bff, var(--accent2)); }
 .calm { height: 34px; padding: 0 14px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: color-mix(in srgb, var(--bg) 55%, transparent); font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(8px); }
 .calm[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.top-acts { display: flex; align-items: center; gap: 8px; flex: none; }
+/* Only band members signed in to the Vault see this. */
+.vault-back { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+/* No pinch or double-tap zoom. Scrolling still works. */
+html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
 
 h1, h2, h3, .display { font-family: var(--display); font-weight: 400; text-transform: var(--h-case); letter-spacing: var(--h-track); margin: 0; line-height: 1.1; }
 h1 { font-size: calc(34px * var(--h-scale)); }
@@ -82,7 +87,11 @@ p { margin: 0; }
 .jam-row .art { width: 56px; }
 .jam-row b { display: block; font-weight: 700; }
 .jam-row span { color: var(--muted); font-size: 13px; }
-.year { margin: 18px 4px 8px; }
+.year { margin: 18px 4px 8px; font-family: var(--dates); font-weight: 700; text-transform: none; letter-spacing: 0.02em; }
+/* Dates use the design's date font (sci-fi by default, after the band's logo). */
+.date { font-family: var(--dates); letter-spacing: 0.02em; }
+h1 .date, h2 .date, .jam-row b .date { font-weight: 700; text-transform: none; letter-spacing: 0.01em; }
+h1 .date { font-size: 0.82em; }
 .back { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 14px; margin-bottom: 10px; }
 .benefits { list-style: none; padding: 0; margin: 14px 0 18px; display: grid; gap: 10px; }
 .benefits li { display: flex; gap: 10px; align-items: flex-start; }

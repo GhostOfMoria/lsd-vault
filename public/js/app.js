@@ -1,5 +1,5 @@
 // Vault app shell: sign-in, sidebar, routing, drag-and-drop anywhere, and the listening bar.
-import { html, icon, toast, $, $$, fmtBytes, initials, go } from './ui.js';
+import { html, raw, icon, toast, $, $$, fmtBytes, initials, go } from './ui.js';
 import { store, api, refreshItems, refreshPosts, refreshSystem, startSync, isStarred, setStar } from './store.js';
 import { player, renderBar, bindBar, restorePlayer } from './player.js';
 import { uploads, entriesFromDrop } from './uploads.js';
@@ -19,6 +19,10 @@ const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upl
 let current = null;
 
 document.addEventListener('vault:toast', e => toast(e.detail.msg, e.detail.kind));
+// No pinch zoom: Safari on iPhones ignores the page's no-zoom setting, but not this.
+document.addEventListener('gesturestart', e => e.preventDefault());
+// Opened from a home-screen icon, a new tab would leave the app: open the fan app in place instead.
+const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 
 async function boot() {
   let me;
@@ -102,7 +106,7 @@ function renderShell() {
         <a href="#/design" data-nav="design">${icon('palette')}<span>App design</span></a>
         <a href="#/band" data-nav="band">${icon('people')}<span>Band pages</span></a>
         <a href="#/discover" data-nav="discover">${icon('compass')}<span>Discover</span></a>
-        <a href="/fan/" target="_blank" rel="noopener">${icon('external')}<span>Open fan app</span></a>
+        <a href="/fan/" ${standalone ? '' : raw('target="_blank" rel="noopener"')}>${icon('external')}<span>Open fan app</span></a>
         <div class="nav-label">Band</div>
         <a href="#/settings" data-nav="settings">${icon('settings')}<span>Settings</span></a>
       </nav>
@@ -224,6 +228,8 @@ function route() {
   view.append(host);
   current = VIEWS[r.name](host, r) || null;
   document.title = `${TITLES[r.name]} · Vault`;
+  // The fan app's "Vault" button comes back here.
+  try { localStorage.setItem('vault.lastScreen', location.hash || '#/home'); } catch { /* private mode */ }
   view.focus({ preventScroll: true });
 }
 

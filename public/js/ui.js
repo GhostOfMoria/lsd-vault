@@ -119,6 +119,15 @@ const P = {
 export const icon = (name, size = 18) =>
   raw(`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`);
 
+// A drawn folder (back, a sheet of paper, front). Its color comes from CSS --c; it opens a little
+// when the folder around it has the class "open".
+export const folderArt = (size = 36) =>
+  raw(`<svg class="fart" width="${size}" height="${Math.round(size * 0.8)}" viewBox="0 0 40 32" aria-hidden="true"><path class="fart-back" d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9.2c.7 0 1.3.3 1.8.8L19 6.5h15.5A2.5 2.5 0 0 1 37 9v18.5a2.5 2.5 0 0 1-2.5 2.5h-29A2.5 2.5 0 0 1 3 27.5z"/><rect class="fart-paper" x="7.5" y="8" width="25" height="15" rx="1.5"/><path class="fart-front" d="M3 13.5A2.5 2.5 0 0 1 5.5 11h29a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1-2.5 2.5h-29A2.5 2.5 0 0 1 3 27.5z"/></svg>`);
+
+// One of 8 colors (CSS [data-c]) for a session or folder. Sessions on neighbouring days, or a week apart, never match.
+export const dayColor = ymd => Math.round(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) / 864e5) * 3 % 8;
+export const idColor = id => [...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 8;
+
 // The star next to a recording. Each band member has their own stars; they collect on Home.
 // app.js handles every click on [data-star] and keeps all the stars on screen in step.
 export const starBtn = (id, size = 17) => {

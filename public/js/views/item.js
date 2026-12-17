@@ -2,7 +2,8 @@
 import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, go, starBtn, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
 import { store, api, putItem, patchItem, syncSoon, refreshPosts, refreshItems, playCounter } from '../store.js';
 import { player } from '../player.js';
-import { folderOf, itemFolder, folderOptions, newFolder } from '../folders.js';
+import { folderOf, itemFolder, homeFolder, sessionFolder, folderOptions, newFolder } from '../folders.js';
+import { openInLibrary } from './library.js';
 
 const PREVIEWS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']];
 const DATE_FROM = { name: 'Read from the folder or file name.', file: 'Taken from the file’s date. Check it’s right.', manual: 'Set by hand.' };
@@ -384,7 +385,7 @@ export default function ItemView(root, route) {
   function renderMeta() {
     $('#meta', root).innerHTML = html`
       <span>${icon(isVideo ? 'film' : 'wave', 15)}${isVideo ? 'Video' : 'Audio'}${item.video ? ` · ${item.video.width}×${item.video.height}` : ''}</span>
-      <span>${fmtDate(item.recordedOn, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</span>
+      <span class="date">${fmtDate(item.recordedOn, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</span>
       ${item.duration ? html`<span>${fmtTime(item.duration)}</span>` : ''}
       <span>Added by ${item.createdByName} · ${timeAgo(item.createdAt)}</span>
       ${item.parentId && store.byId(item.parentId) ? html`<span>Clip from <a href="#/item/${item.parentId}">${store.byId(item.parentId).title}</a></span>` : ''}`.s;
@@ -404,18 +405,20 @@ export default function ItemView(root, route) {
   }
 
   // The back link and the Folder menu follow the folder the recording is in.
+  // A session folder lives inside its session, so the back link opens that session.
   let foldKey = '';
   function renderFolder() {
-    const fid = itemFolder(item);
+    const fid = itemFolder(item), home = homeFolder(item);
     const back = $('#back', root);
-    back.href = fid ? `#/library/${fid}` : '#/library';
-    back.textContent = `← ${fid ? folderOf(fid).name : 'Library'}`;
+    back.href = home ? `#/library/${home}` : '#/library';
+    back.textContent = `← ${home ? folderOf(home).name : 'Library'}`;
     const sel = $('#fold', root);
-    const key = JSON.stringify([fid, store.folders]);
+    const key = JSON.stringify([fid, item.recordedOn, store.folders]);
     if (key === foldKey || document.activeElement === sel) return;
     foldKey = key;
-    sel.innerHTML = folderOptions(fid).s;
+    sel.innerHTML = folderOptions(fid, 'Library (no folder)', item.recordedOn).s;
   }
+  $('#back', root).addEventListener('click', () => openInLibrary(item.recordedOn, sessionFolder(item)?.id));
 
   // ---------- details ----------
   const title = $('#title', root);
@@ -426,7 +429,7 @@ export default function ItemView(root, route) {
   $('#fold', root).addEventListener('change', e => { e.target.blur(); save({ folderId: e.target.value || null }); });
   $('#foldNew', root).addEventListener('click', async () => {
     // The new folder goes next to where the recording is now, and the recording moves into it.
-    const f = await newFolder(itemFolder(item));
+    const f = await newFolder(homeFolder(item));
     if (f && await save({ folderId: f.id })) toast(`Moved to “${f.name}”.`);
   });
   $('#tags', root).addEventListener('change', e => save({ tags: e.target.value }));

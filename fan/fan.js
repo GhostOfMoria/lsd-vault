@@ -11,6 +11,8 @@ const pad = n => String(n).padStart(2, '0');
 const fmtTime = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
 const fmtLen = s => (!s ? '' : s >= 3600 ? `${Math.floor(s / 3600)} hr ${Math.round((s % 3600) / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`);
 const fmtDate = (ymd, o = { month: 'short', day: 'numeric', year: 'numeric' }) => new Date(ymd + 'T12:00:00').toLocaleDateString(undefined, o);
+// A date in the design's date font (theme type.dates). Plain text, safe to put in HTML.
+const dateTag = (ymd, o) => `<span class="date">${fmtDate(ymd, o)}</span>`;
 
 const ICON = {
   home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
@@ -61,6 +63,7 @@ function applyTheme(t) {
   r.setProperty('--accent-ink', lum(c.accent) > 0.35 ? '#120c02' : '#ffffff');
   r.setProperty('--display', `'${t.type.display}', cursive`);
   r.setProperty('--body', `'${t.type.body}', system-ui, sans-serif`);
+  r.setProperty('--dates', `'${t.type.dates || 'Oxanium'}', var(--body)`);
   r.setProperty('--base', `${t.type.baseSize}px`);
   r.setProperty('--h-scale', t.type.headingScale);
   r.setProperty('--h-case', t.type.headingCase);
@@ -71,7 +74,10 @@ function applyTheme(t) {
   r.setProperty('--cols', t.layout.archiveColumns);
   document.documentElement.dataset.card = t.layout.cardStyle;
   document.querySelector('meta[name="theme-color"]').content = c.bg;
-  const fonts = `https://fonts.googleapis.com/css2?family=${t.type.display.replace(/ /g, '+')}&family=${t.type.body.replace(/ /g, '+')}:wght@400;600;700&display=swap`;
+  // One request for all three fonts. The same family twice would be refused, so weights are merged.
+  const fams = new Map([[t.type.display, '400']]);
+  for (const [f, w] of [[t.type.body, '400;600;700'], [t.type.dates || 'Oxanium', '400;700']]) fams.set(f, fams.has(f) ? '400;600;700' : w);
+  const fonts = `https://fonts.googleapis.com/css2?${[...fams].map(([f, w]) => `family=${f.replace(/ /g, '+')}${w === '400' ? '' : ':wght@' + w}`).join('&')}&display=swap`;
   if ($('#fonts').href !== fonts) $('#fonts').href = fonts;
 
   const bg = t.background;
@@ -95,6 +101,23 @@ function setCalm(on, remember = true) {
   psy.set({ calm: !!on });
 }
 $('#calm').addEventListener('click', () => setCalm($('#calm').getAttribute('aria-pressed') !== 'true'));
+
+// No pinch zoom: Safari on iPhones ignores the page's no-zoom setting, but not this.
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+// ---------- the way back to the Vault, for band members only ----------
+// Fans never have a Vault sign-in, so they never see it. Not shown inside the Vault's own preview.
+if (!preview) {
+  fetch('/api/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(me => {
+    if (!me?.user) return;
+    const back = $('#vaultBack');
+    // Back to the screen the band member was on, if the Vault remembered one.
+    const last = localStorage.getItem('vault.lastScreen');
+    back.href = '/' + (last && /^#\/[\w\-/?=&%.]*$/.test(last) ? last : '');
+    back.title = 'Back to the Vault (only band members see this)';
+    back.hidden = false;
+  }).catch(() => {});
+}
 
 // ---------- tabs and routing ----------
 function renderTabs() {
@@ -132,7 +155,7 @@ function jotwCard(e, it, { more = false } = {}) {
   return `<section class="card jotw">
     <div class="row"><span class="eyebrow">Jam of the Week</span><span class="spacer"></span>${sampleBadge(it)}${e.free ? '<span class="badge free">Free this week</span>' : accessBadge(it)}</div>
     <h2 style="margin-top:8px">${esc(it.title)}</h2>
-    <div class="meta">${fmtDate(it.recordedOn, { month: 'long', day: 'numeric', year: 'numeric' })}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</div>
+    <div class="meta">${dateTag(it.recordedOn, { month: 'long', day: 'numeric', year: 'numeric' })}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</div>
     ${e.note ? `<blockquote class="note">${paras(e.note)}</blockquote>` : ''}
     <canvas class="wave" data-wave="${esc(it.id)}" aria-hidden="true"></canvas>
     <div class="row">
@@ -193,7 +216,7 @@ const SECTIONS = {
     return `<section class="card">
       <div class="row"><span class="eyebrow">Featured jam</span><span class="spacer"></span>${sampleBadge(it)}${accessBadge(it)}</div>
       <h2 style="margin-top:8px">${esc(it.title)}</h2>
-      <div class="meta">${fmtDate(it.recordedOn, { month: 'long', day: 'numeric', year: 'numeric' })}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</div>
+      <div class="meta">${dateTag(it.recordedOn, { month: 'long', day: 'numeric', year: 'numeric' })}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</div>
       <canvas class="wave" data-wave="${esc(it.id)}" aria-hidden="true"></canvas>
       <div class="row">
         <button class="play" data-play="${esc(it.id)}" aria-label="Play">${playLabel(it)}</button>
@@ -219,7 +242,7 @@ const SECTIONS = {
     if (!jams.length) return '';
     return `<section>
       <div class="section-title"><h3>From the Jam Archive</h3>${theme.nav.jams ? '<a href="#/jams">See all</a>' : ''}</div>
-      <div class="grid">${jams.map(it => `<a class="tile" href="#/jam/${esc(it.id)}"><div class="art" style="${art(it)}"><span>${fmtDate(it.recordedOn, { month: 'short', day: 'numeric' })}</span></div><small>${fmtLen(it.duration)}</small></a>`).join('')}</div>
+      <div class="grid">${jams.map(it => `<a class="tile" href="#/jam/${esc(it.id)}"><div class="art" style="${art(it)}"><span>${dateTag(it.recordedOn, { month: 'short', day: 'numeric' })}</span></div><small>${fmtLen(it.duration)}</small></a>`).join('')}</div>
     </section>`;
   },
   join: () => (theme.nav.join ? `<section class="card join-card">
@@ -242,7 +265,7 @@ function jams() {
   return `<h1 style="margin:8px 2px 4px">Jam Archive</h1><p class="muted" style="margin:0 2px 6px">Every session, newest first.</p>
     ${years.map(y => `<h3 class="year">${y}</h3><div class="list">${list.filter(i => i.recordedOn.startsWith(y)).map(it => `<a class="jam-row card" href="#/jam/${esc(it.id)}">
       <div class="art" style="${art(it)}"></div>
-      <div><b>${fmtDate(it.recordedOn, { weekday: 'short', month: 'short', day: 'numeric' })}</b><span>${esc(it.title)} · ${fmtLen(it.duration)}</span></div>
+      <div><b>${dateTag(it.recordedOn, { weekday: 'short', month: 'short', day: 'numeric' })}</b><span>${esc(it.title)} · ${fmtLen(it.duration)}</span></div>
       ${accessBadge(it)}
     </a>`).join('')}</div>`).join('')}`;
 }
@@ -254,8 +277,8 @@ function jam(id) {
   return `<a class="back" href="#/jams">← Jam Archive</a>
     <div class="stack">
       <section class="card">
-        <div class="row"><span class="eyebrow">${fmtDate(it.recordedOn, { weekday: 'long' })}</span><span class="spacer"></span>${sampleBadge(it)}${accessBadge(it)}</div>
-        <h1 style="margin-top:6px">${fmtDate(it.recordedOn, { month: 'long', day: 'numeric', year: 'numeric' })}</h1>
+        <div class="row"><span class="eyebrow">${dateTag(it.recordedOn, { weekday: 'long' })}</span><span class="spacer"></span>${sampleBadge(it)}${accessBadge(it)}</div>
+        <h1 style="margin-top:6px">${dateTag(it.recordedOn, { month: 'long', day: 'numeric', year: 'numeric' })}</h1>
         <div class="meta" style="margin-top:4px">${esc(it.title)}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</div>
         <canvas class="wave" data-wave="${esc(it.id)}" aria-hidden="true" style="height:84px"></canvas>
         <div class="row">
@@ -305,14 +328,14 @@ function discoverPage() {
     if (!it) return '';
     return `<li class="prow">
       <button class="play sm" data-play="${esc(it.id)}" aria-label="Play ${esc(it.title)}">${playLabel(it, 18)}</button>
-      <a href="#/jam/${esc(it.id)}"><b>${esc(it.title)}</b><span>${fmtDate(it.recordedOn)}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</span>${x.note ? `<em>“${esc(x.note)}”</em>` : ''}</a>
+      <a href="#/jam/${esc(it.id)}"><b>${esc(it.title)}</b><span>${dateTag(it.recordedOn)}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</span>${x.note ? `<em>“${esc(x.note)}”</em>` : ''}</a>
     </li>`;
   };
   const past = j.past.filter(e => itemById(e.itemId));
   return `<h1 class="page-h">Discover</h1>
     <div class="stack">
       ${now ? jotwCard(now, itemById(now.itemId)) : `<section class="card empty"><span class="eyebrow">Jam of the Week</span><h2 style="margin-top:8px">Coming soon</h2><p>A new jam every week, picked by the band.</p></section>`}
-      ${j.next ? `<p class="muted next-up">${svg('discover', 15)} Next Jam of the Week: ${fmtDate(j.next, { weekday: 'long', month: 'long', day: 'numeric' })}</p>` : ''}
+      ${j.next ? `<p class="muted next-up">${svg('discover', 15)} Next Jam of the Week: ${dateTag(j.next, { weekday: 'long', month: 'long', day: 'numeric' })}</p>` : ''}
       ${picks.length ? `<section>
         <div class="section-title"><h3>The band’s picks</h3></div>
         <div class="stack" style="margin-top:10px">${picks.map(p => `<div class="card picks">
@@ -324,7 +347,7 @@ function discoverPage() {
         <div class="section-title"><h3>Earlier Jams of the Week</h3></div>
         <div class="list" style="margin-top:10px">${past.map(e => { const it = itemById(e.itemId); return `<a class="jam-row card" href="#/jam/${esc(it.id)}">
           <div class="art" style="${art(it)}"></div>
-          <div><b>${esc(it.title)}</b><span>Week of ${fmtDate(e.start, { month: 'short', day: 'numeric' })}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</span></div>
+          <div><b>${esc(it.title)}</b><span>Week of ${dateTag(e.start, { month: 'short', day: 'numeric' })}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</span></div>
           ${accessBadge(it)}
         </a>`; }).join('')}</div>
       </section>` : ''}
@@ -351,7 +374,7 @@ function embed(it) {
   }
   return `<div class="embed">
     <button class="play" data-play="${esc(it.id)}" aria-label="Play ${esc(it.title)}">${playLabel(it)}</button>
-    <div><b>${esc(it.title)}</b><span>${fmtDate(it.recordedOn)}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</span></div>
+    <div><b>${esc(it.title)}</b><span>${dateTag(it.recordedOn)}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</span></div>
     ${accessBadge(it)}
   </div>`;
 }
@@ -449,7 +472,7 @@ function renderMini() {
   m.hidden = !nowItem;
   if (!nowItem) return;
   const gated = nowItem.access !== 'free';
-  m.innerHTML = `<span class="disc" aria-hidden="true"></span><div class="tx"><b>${esc(nowItem.title)}</b><span>${fmtDate(nowItem.recordedOn)}${gated ? ' · preview' : ''}</span></div>
+  m.innerHTML = `<span class="disc" aria-hidden="true"></span><div class="tx"><b>${esc(nowItem.title)}</b><span>${dateTag(nowItem.recordedOn)}${gated ? ' · preview' : ''}</span></div>
     <button class="play" data-play="${esc(nowItem.id)}" aria-label="${audio.paused ? 'Play' : 'Pause'}">${svg(audio.paused ? 'play' : 'pause', 18)}</button><div class="bar"><i id="miniBar"></i></div>`;
 }
 

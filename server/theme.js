@@ -38,7 +38,18 @@ export const BODY_FONT_GROUPS = {
   'Serif': ['Lora', 'Merriweather', 'Crimson Pro', 'Fraunces', 'Playfair Display'],
   'Monospace': ['JetBrains Mono', 'IBM Plex Mono', 'Space Mono']
 };
+// Dates: session dates, Jam of the Week, year labels. Sci-fi first, after the band's logo.
+// Loaded at weights 400 and 700 (a font with only one weight just uses that one).
+export const DATE_FONT_GROUPS = {
+  'Sci-fi': [
+    'Oxanium', 'Michroma', 'Orbitron', 'Chakra Petch', 'Tektur', 'Audiowide', 'Quantico', 'Aldrich', 'Electrolize',
+    'Jura', 'Exo 2', 'Turret Road', 'Bruno Ace', 'Zen Dots', 'Syncopate'
+  ],
+  'Machine': ['Share Tech Mono', 'Space Mono', 'JetBrains Mono'],
+  'Plain': ['Inter', 'DM Sans', 'Space Grotesk', 'Saira']
+};
 export const DISPLAY_FONTS = Object.values(DISPLAY_FONT_GROUPS).flat();
+export const DATE_FONTS = Object.values(DATE_FONT_GROUPS).flat();
 export const BODY_FONTS = Object.values(BODY_FONT_GROUPS).flat();
 export const PALETTES = ['Nebula', 'Acid', 'Sunset'];
 export const SECTIONS = {
@@ -54,7 +65,7 @@ const LOGO_RE = /^logo-[\w-]+\.(png|jpe?g|webp|gif)$/;
 
 export const DEFAULT_THEME = {
   brand: { name: 'Love Said Demeter', tagline: 'Live improvised jams, straight from the studio', logo: '', showName: true },
-  type: { display: 'Shrikhand', body: 'Inter', baseSize: 16, headingScale: 1, headingCase: 'none', headingTracking: 0 },
+  type: { display: 'Shrikhand', body: 'Inter', dates: 'Oxanium', baseSize: 16, headingScale: 1, headingCase: 'none', headingTracking: 0 },
   color: { bg: '#0b0614', panel: '#160a2a', panelOpacity: 0.84, text: '#fff6ea', muted: '#cbbfdc', accent: '#d4ff4a', accent2: '#ff4fb4' },
   background: { effect: 'liquid', palette: 'Nebula', speed: 1, dim: 0.2, calmDefault: false },
   layout: {
@@ -98,6 +109,7 @@ export function sanitizeTheme(input) {
     type: {
       display: pick(type.display, DISPLAY_FONTS, D.type.display),
       body: pick(type.body, BODY_FONTS, D.type.body),
+      dates: pick(type.dates, DATE_FONTS, D.type.dates),
       baseSize: num(type.baseSize, 14, 20, D.type.baseSize),
       headingScale: num(type.headingScale, 0.7, 1.5, D.type.headingScale),
       headingCase: pick(type.headingCase, ['none', 'uppercase'], D.type.headingCase),
@@ -138,7 +150,7 @@ export function sanitizeTheme(input) {
 }
 
 export const themeOptions = () => ({
-  displayFonts: DISPLAY_FONTS, bodyFonts: BODY_FONTS,
-  displayFontGroups: DISPLAY_FONT_GROUPS, bodyFontGroups: BODY_FONT_GROUPS,
+  displayFonts: DISPLAY_FONTS, bodyFonts: BODY_FONTS, dateFonts: DATE_FONTS,
+  displayFontGroups: DISPLAY_FONT_GROUPS, bodyFontGroups: BODY_FONT_GROUPS, datesFontGroups: DATE_FONT_GROUPS,
   palettes: PALETTES, sections: SECTIONS
 });

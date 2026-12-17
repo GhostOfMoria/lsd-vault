@@ -4,10 +4,10 @@ import { html, icon, $, $$, toast, confirmDialog, debounce, timeAgo } from '../u
 import { api } from '../store.js';
 
 const PRESETS = [
-  { name: 'Nebula', note: 'The prototype look', type: { display: 'Shrikhand', body: 'Inter' }, color: { bg: '#0b0614', panel: '#160a2a', text: '#fff6ea', muted: '#cbbfdc', accent: '#d4ff4a', accent2: '#ff4fb4' }, background: { effect: 'liquid', palette: 'Nebula', speed: 1, dim: 0.2 } },
-  { name: 'Acid', note: 'Loud and electric', type: { display: 'Righteous', body: 'Space Grotesk' }, color: { bg: '#050a06', panel: '#0e1a10', text: '#f3ffe8', muted: '#b9d4ae', accent: '#f6ff3d', accent2: '#31f2c8' }, background: { effect: 'liquid', palette: 'Acid', speed: 1.3, dim: 0.25 } },
-  { name: 'Sunset', note: 'Warm and hazy', type: { display: 'Fascinate', body: 'DM Sans' }, color: { bg: '#140608', panel: '#2a0d14', text: '#fff1e6', muted: '#e3c2b5', accent: '#ffb84a', accent2: '#ff5f7e' }, background: { effect: 'liquid', palette: 'Sunset', speed: 0.8, dim: 0.25 } },
-  { name: 'Calm night', note: 'Easy on the eyes', type: { display: 'Syne', body: 'Manrope' }, color: { bg: '#0a0d14', panel: '#121826', text: '#eef2fa', muted: '#aab4c8', accent: '#8ad8ff', accent2: '#c49bff' }, background: { effect: 'gradient', palette: 'Nebula', speed: 0.5, dim: 0.45 } }
+  { name: 'Nebula', note: 'The prototype look', type: { display: 'Shrikhand', body: 'Inter', dates: 'Oxanium' }, color: { bg: '#0b0614', panel: '#160a2a', text: '#fff6ea', muted: '#cbbfdc', accent: '#d4ff4a', accent2: '#ff4fb4' }, background: { effect: 'liquid', palette: 'Nebula', speed: 1, dim: 0.2 } },
+  { name: 'Acid', note: 'Loud and electric', type: { display: 'Righteous', body: 'Space Grotesk', dates: 'Orbitron' }, color: { bg: '#050a06', panel: '#0e1a10', text: '#f3ffe8', muted: '#b9d4ae', accent: '#f6ff3d', accent2: '#31f2c8' }, background: { effect: 'liquid', palette: 'Acid', speed: 1.3, dim: 0.25 } },
+  { name: 'Sunset', note: 'Warm and hazy', type: { display: 'Fascinate', body: 'DM Sans', dates: 'Michroma' }, color: { bg: '#140608', panel: '#2a0d14', text: '#fff1e6', muted: '#e3c2b5', accent: '#ffb84a', accent2: '#ff5f7e' }, background: { effect: 'liquid', palette: 'Sunset', speed: 0.8, dim: 0.25 } },
+  { name: 'Calm night', note: 'Easy on the eyes', type: { display: 'Syne', body: 'Manrope', dates: 'Jura' }, color: { bg: '#0a0d14', panel: '#121826', text: '#eef2fa', muted: '#aab4c8', accent: '#8ad8ff', accent2: '#c49bff' }, background: { effect: 'gradient', palette: 'Nebula', speed: 0.5, dim: 0.45 } }
 ];
 const COLOR_FIELDS = [['bg', 'Background'], ['panel', 'Panels'], ['text', 'Text'], ['muted', 'Quiet text'], ['accent', 'Accent'], ['accent2', 'Second accent']];
 const SCREENS = [['#/', 'Home'], ['#/jams', 'Jams'], ['#/jam/sample', 'Jam page'], ['#/discover', 'Discover'], ['#/band', 'Band'], ['#/join', 'Join']];
@@ -100,9 +100,10 @@ export default function DesignView(root) {
   // ---------- font dropdowns ----------
   // Each font shows itself. Only the sample's letters are fetched (Google Fonts "text="), so a list of
   // 100 fonts stays light. Moving through the list tries the font on in the phone preview.
-  const FONT_LABEL = { display: 'Headings', body: 'Body text' };
-  const fontSample = which => (which === 'display' ? state.draft.brand.name || 'Love Said Demeter' : 'Hear the whole jam, straight from the studio');
-  const fontGroups = which => state.options[which === 'display' ? 'displayFontGroups' : 'bodyFontGroups'];
+  const FONT_LABEL = { display: 'Headings', body: 'Body text', dates: 'Dates' };
+  const SAMPLES = { body: 'Hear the whole jam, straight from the studio', dates: 'Saturday, Nov 21, 2026' };
+  const fontSample = which => (which === 'display' ? state.draft.brand.name || 'Love Said Demeter' : SAMPLES[which]);
+  const fontGroups = which => state.options[`${which}FontGroups`] || {};
 
   function loadSampleFonts(which) {
     const fams = Object.values(fontGroups(which)).flat().map(f => 'family=' + f.replace(/ /g, '+')).join('&');
@@ -223,6 +224,7 @@ export default function DesignView(root) {
     const d = state.draft, o = state.options;
     loadSampleFonts('display');
     loadSampleFonts('body');
+    loadSampleFonts('dates');
     $('#controls', root).innerHTML = html`
       <section class="card">
         <div class="card-head"><div><h2>Starting points</h2><p>Pick one, then fine-tune below. Sets fonts, colors and the background.</p></div></div>
@@ -246,10 +248,11 @@ export default function DesignView(root) {
       </section>
 
       <section class="card">
-        <div class="card-head"><div><h2>Fonts</h2><p>A display font for big headings and a body font for everything else.</p></div></div>
+        <div class="card-head"><div><h2>Fonts</h2><p>A display font for big headings, a body font for everything else, and a font for dates (jam dates, Jam of the Week, years).</p></div></div>
         <div class="fields">
           ${fontPicker('display')}
           ${fontPicker('body')}
+          ${fontPicker('dates')}
           <div class="row-2">${range('type.baseSize', 'Text size', 14, 20, 1, fmts.px)}${range('type.headingScale', 'Heading size', 0.7, 1.5, 0.05, fmts.x)}</div>
           <div class="row-2">${range('type.headingTracking', 'Heading letter spacing', -0.05, 0.2, 0.01, fmts.em)}${seg('type.headingCase', [['none', 'Aa'], ['uppercase', 'AA']], 'Heading case')}</div>
         </div>
