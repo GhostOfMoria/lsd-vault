@@ -12,10 +12,11 @@ import DesignView from './views/design.js';
 import SettingsView from './views/settings.js';
 import BandView from './views/band.js';
 import DiscoverView from './views/discover.js';
+import TasksView from './views/tasks.js';
 
 const app = document.getElementById('app');
-const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, settings: SettingsView };
-const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', settings: 'Settings' };
+const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, settings: SettingsView };
+const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', settings: 'Settings' };
 let current = null;
 
 document.addEventListener('vault:toast', e => toast(e.detail.msg, e.detail.kind));
@@ -98,7 +99,7 @@ function renderShell() {
     <aside class="side">
       <a class="brand" href="#/home"><span class="brand-mark" id="brandMark" aria-hidden="true"></span><span><b>Vault</b><small>Love Said Demeter</small></span></a>
       <nav class="nav" aria-label="Vault">
-        <a href="#/home" data-nav="home">${icon('home')}<span>Home</span></a>
+        <a href="#/home" data-nav="home">${icon('home')}<span>Home</span><span class="badge" id="navNew" hidden title="New notifications"></span></a>
         <a href="#/library" data-nav="library">${icon('library')}<span>Library</span><span class="count" id="navCount"></span></a>
         <a href="#/upload" data-nav="upload">${icon('upload')}<span>Upload</span><span class="badge" id="navUp" hidden></span></a>
         <a href="#/publish" data-nav="publish">${icon('send')}<span>Publishing</span><span class="count" id="navPosts"></span></a>
@@ -108,6 +109,7 @@ function renderShell() {
         <a href="#/discover" data-nav="discover">${icon('compass')}<span>Discover</span></a>
         <a href="/fan/" ${standalone ? '' : raw('target="_blank" rel="noopener"')}>${icon('external')}<span>Open fan app</span></a>
         <div class="nav-label">Band</div>
+        <a href="#/tasks" data-nav="tasks">${icon('tasks')}<span>Tasks</span><span class="badge soft" id="navTasks" hidden title="Your open tasks"></span></a>
         <a href="#/settings" data-nav="settings">${icon('settings')}<span>Settings</span></a>
       </nav>
       <div class="side-foot">
@@ -136,6 +138,8 @@ function renderShell() {
 function updateSide() {
   const c = $('#navCount'); if (c) c.textContent = store.items.length || '';
   const p = $('#navPosts'); if (p) { const n = store.posts.filter(x => x.status !== 'posted').length; p.textContent = n ? `${n} to post` : ''; }
+  const nn = $('#navNew'); if (nn) { const n = store.mine.unread || 0; nn.hidden = !n; nn.textContent = n > 99 ? '99+' : n; }
+  const nt = $('#navTasks'); if (nt) { const n = store.mine.openTasks || 0; nt.hidden = !n; nt.textContent = n; }
   const u = $('#navUp'); if (u) { const n = uploads.active; u.hidden = !n; u.textContent = n; }
   const s = $('#storage');
   const sys = store.system;

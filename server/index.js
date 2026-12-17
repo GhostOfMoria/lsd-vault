@@ -19,6 +19,7 @@ import { sanitizeTheme, themeOptions } from './theme.js';
 import { createUpdater } from './updater.js';
 import { registerFeatures } from './features.js';
 import { registerRemoteUpdate } from './remote-update.js';
+import { registerTeam } from './team.js';
 
 const VERSION = '0.1.0';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,13 +114,14 @@ function isWithin(id, ancestorId) {
 const userName = id => db.data.users.find(u => u.id === id)?.name || 'Someone';
 const isLoopback = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 
-function activity(user, text, itemId = null) {
-  db.data.activity.unshift({ id: newId(6), at: Date.now(), by: user?.id || null, text, itemId });
+// `more` links an entry to what it is about (momentId, note, taskId) and says who it is for (`for`: user ids).
+function activity(user, text, itemId = null, more = null) {
+  db.data.activity.unshift({ id: newId(6), at: Date.now(), by: user?.id || null, text, itemId, ...more });
   if (db.data.activity.length > 300) db.data.activity.length = 300;
   db.save();
 }
 
-const itemOut = i => ({ ...i, createdByName: userName(i.createdBy), moments: i.moments.map(m => ({ ...m, byName: userName(m.by) })) });
+const itemOut = i => ({ ...i, createdByName: userName(i.createdBy), notesByName: i.notesBy ? userName(i.notesBy) : null, moments: i.moments.map(m => ({ ...m, byName: userName(m.by) })) });
 
 function newItem({ id, kind, name, dest, size, recordedOn, dateFrom, user, title, category = 'jam', parentId = null, clip = null, folderId = null }) {
   const now = Date.now();
@@ -264,7 +266,7 @@ route('DELETE', '/api/users/:id', ({ res, params, user }) => {
 }, 'infra');
 
 // ----- library -----
-route('GET', '/api/items', ({ res, user }) => sendJSON(res, 200, { items: items().map(itemOut), folders: folders(), mine: features.personalOut(user) }));
+route('GET', '/api/items', ({ res, user }) => sendJSON(res, 200, { items: items().map(itemOut), folders: folders(), mine: { ...features.personalOut(user), ...team.mineOut(user) } }));
 route('GET', '/api/items/:id', ({ res, params }) => sendJSON(res, 200, { item: itemOut(needItem(params.id)) }));
 
 // ----- folders -----
@@ -432,7 +434,10 @@ route('PATCH', '/api/items/:id', async ({ req, res, params, user }) => {
     item.title = t;
   }
   if ('category' in b && CATEGORIES.includes(b.category)) item.category = b.category;
-  if ('notes' in b) item.notes = String(b.notes ?? '').slice(0, 5000);
+  if ('notes' in b) {
+    const notes = String(b.notes ?? '').slice(0, 5000);
+    if (notes !== item.notes) { item.notes = notes; team.notesChanged(item, user); }
+  }
   if ('tags' in b) item.tags = cleanTags(b.tags);
   if ('duration' in b && !item.duration && Number(b.duration) > 0 && Number.isFinite(Number(b.duration))) item.duration = Math.round(Number(b.duration) * 10) / 10;
   if ('recordedOn' in b && b.recordedOn !== item.recordedOn) {
@@ -470,6 +475,7 @@ route('DELETE', '/api/items/:id', async ({ res, params, user }) => {
   db.data.posts = db.data.posts.filter(p => p.itemId !== item.id);
   for (const i of items()) if (i.parentId === item.id) i.parentId = null;
   features.forgetItem(item.id);
+  team.forgetItem(item.id);
   db.save();
   activity(user, `${user.name} moved “${item.title}” to the trash`);
   sendJSON(res, 200, { ok: true });
@@ -482,9 +488,11 @@ route('POST', '/api/items/:id/moments', async ({ req, res, params, user }) => {
   const text = String(b.text || '').trim().slice(0, 300);
   if (!Number.isFinite(t) || t < 0) fail(400, 'Pick a time in the recording.');
   if (!text) fail(400, 'Write what happens at that moment.');
-  item.moments.push({ id: newId(6), t: Math.round(t * 10) / 10, text, by: user.id, at: Date.now() });
+  const m = { id: newId(6), t: Math.round(t * 10) / 10, text, by: user.id, at: Date.now() };
+  item.moments.push(m);
   item.moments.sort((a, z) => a.t - z.t);
   db.save();
+  team.momentAdded(item, m, user);
   sendJSON(res, 201, { item: itemOut(item) });
 });
 
@@ -685,6 +693,8 @@ route('GET', '/api/activity', ({ res }) => sendJSON(res, 200, {
 // ----- Home (stars and plays), Band pages, Discover (Jam of the Week, top picks): see features.js -----
 const features = registerFeatures({ route, db, P, getItem, needItem, userName, activity });
 // Updates sent from a band member's PC (tools/send-update.mjs), for a studio PC that can't reach GitHub.
+// Tasks, notes on recordings and notifications: see team.js
+const team = registerTeam({ route, db, getItem, userName, activity });
 const remoteUpdate = registerRemoteUpdate({ route, db, root: ROOT, updater, activity, userName });
 
 // ----- fan app (public) -----

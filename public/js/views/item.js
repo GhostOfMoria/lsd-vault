@@ -460,6 +460,17 @@ export default function ItemView(root, route) {
   });
 
   renderLive();
+  // Links from Home (Band notes, Notifications) open at a note: ?m=<moment id> or ?notes=1.
+  const wantMoment = route.query.get('m');
+  if (wantMoment) requestAnimationFrame(() => {
+    if (item.moments.some(m => m.id === wantMoment)) selectMoment(wantMoment, { seek: false });
+    else toast('That note was deleted.', 'err');
+  });
+  if (route.query.get('notes')) requestAnimationFrame(() => {
+    const n = $('#notes', root);
+    n.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    n.classList.add('flash');
+  });
   const ro = new ResizeObserver(() => paint());
   if (wave) ro.observe(wave);
   const unplay = player.on(tick);
