@@ -1,5 +1,5 @@
 // The listening bar at the bottom of the Vault. Audio only; videos play on their own page.
-import { html, icon, fmtTime, fmtDate, CATEGORIES, $, go, starBtn } from './ui.js';
+import { html, icon, fmtTime, fmtDate, CATEGORIES, $, go, starBtn, shareBtn } from './ui.js';
 import { store, patchItem, playCounter } from './store.js';
 
 const audio = new Audio();
@@ -130,7 +130,7 @@ export function renderBar() {
     <div class="pl-now">
       <span class="pl-art" aria-hidden="true"></span>
       <div class="tx"><a href="#/item/${it.id}">${it.title}</a><span class="pl-sub">${fmtDate(it.recordedOn)} · ${CATEGORIES[it.category] || ''}</span><span class="pl-note" data-pl="note" hidden></span></div>
-      ${starBtn(it.id, 16)}
+      ${starBtn(it.id, 16)}${shareBtn(it.id, 16)}
     </div>
     <div class="pl-mid">
       <div class="pl-btns">

@@ -13,10 +13,12 @@ import SettingsView from './views/settings.js';
 import BandView from './views/band.js';
 import DiscoverView from './views/discover.js';
 import TasksView from './views/tasks.js';
+import NotesView from './views/notes.js';
+import { shareDialog } from './share.js';
 
 const app = document.getElementById('app');
-const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, settings: SettingsView };
-const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', settings: 'Settings' };
+const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, notes: NotesView, settings: SettingsView };
+const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', notes: 'Band notes', settings: 'Settings' };
 let current = null;
 
 document.addEventListener('vault:toast', e => toast(e.detail.msg, e.detail.kind));
@@ -46,6 +48,7 @@ async function boot() {
     go(a.getAttribute('href'));
   });
   bindStars();
+  bindShare();
   window.addEventListener('vault:route', route);
   window.addEventListener('popstate', route);
   window.addEventListener('hashchange', route);
@@ -110,6 +113,7 @@ function renderShell() {
         <a href="/fan/" ${standalone ? '' : raw('target="_blank" rel="noopener"')}>${icon('external')}<span>Open fan app</span></a>
         <div class="nav-label">Band</div>
         <a href="#/tasks" data-nav="tasks">${icon('tasks')}<span>Tasks</span><span class="badge soft" id="navTasks" hidden title="Your open tasks"></span></a>
+        <a href="#/notes" data-nav="notes">${icon('note')}<span>Band notes</span></a>
         <a href="#/settings" data-nav="settings">${icon('settings')}<span>Settings</span></a>
       </nav>
       <div class="side-foot">
@@ -204,6 +208,18 @@ function bindStars() {
       b.setAttribute('aria-pressed', String(on));
       b.title = on ? 'Starred: on your Home' : 'Star it: it shows on your Home';
     }
+  });
+}
+
+// ---------- share with a band member ----------
+// One handler for every Share button. If that recording is playing, it offers to start where you are.
+function bindShare() {
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-share]');
+    if (!b || e.defaultPrevented) return;
+    e.preventDefault();
+    const item = store.byId(b.dataset.share);
+    if (item) shareDialog(item, { t: player.item?.id === item.id ? player.time : null });
   });
 }
 

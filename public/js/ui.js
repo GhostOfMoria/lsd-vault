@@ -114,6 +114,7 @@ const P = {
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.3c2.4.2 4 1.8 4.5 4.7"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/>',
   tasks: '<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.5 6.5 1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 17.5 5 19l2.5-3"/>',
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   note: '<path d="M5 4h14v10.5L13.5 20H5z"/><path d="M13.5 20v-5.5H19"/><path d="M8.5 9h7M8.5 12.5h3.5"/>',
@@ -137,6 +138,9 @@ export const starBtn = (id, size = 17) => {
   const on = isStarred(id);
   return html`<button type="button" class="star-btn ${on ? 'on' : ''}" data-star="${id}" aria-pressed="${on}" aria-label="Star" title="${on ? 'Starred: on your Home' : 'Star it: it shows on your Home'}">${icon('star', size)}</button>`;
 };
+
+// Share with a band member. app.js handles every click on [data-share] (share.js).
+export const shareBtn = (id, size = 16) => html`<button type="button" class="star-btn share-btn" data-share="${id}" aria-label="Share with a band member" title="Share with a band member">${icon('share', size)}</button>`;
 
 export function toast(msg, kind = 'ok') {
   const box = document.getElementById('toasts');

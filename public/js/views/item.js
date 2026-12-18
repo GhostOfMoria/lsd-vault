@@ -1,5 +1,5 @@
 // One recording: listen, mark moments, edit details, cut clips, publish.
-import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, go, starBtn, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
+import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, go, starBtn, shareBtn, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
 import { store, api, putItem, patchItem, syncSoon, refreshPosts, refreshItems, playCounter } from '../store.js';
 import { player } from '../player.js';
 import { folderOf, itemFolder, homeFolder, sessionFolder, folderOptions, newFolder } from '../folders.js';
@@ -28,7 +28,7 @@ export default function ItemView(root, route) {
   root.innerHTML = html`<div class="page">
     <a class="crumb" id="back" href="#/library">← Library</a>
     <div class="title-row"><label class="sr" for="title">Title</label>
-    <input class="title-input" id="title" value="${item.title}" maxlength="200">${starBtn(item.id, 22)}</div>
+    <input class="title-input" id="title" value="${item.title}" maxlength="200">${starBtn(item.id, 22)}${shareBtn(item.id, 21)}</div>
     <div class="meta" id="meta"></div>
     <div class="item-grid">
       <div>

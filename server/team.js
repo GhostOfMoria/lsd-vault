@@ -146,6 +146,24 @@ export function registerTeam({ route, db, getItem, userName, activity }) {
     activity(user, `${user.name} wrote notes on “${clip(item.title, 60)}”`, item.id, { note: true });
   }
 
+  // ----- sharing a recording with band members -----
+  // Only the sender and the people it was sent to see it (`only`).
+  route('GET', '/api/members', ({ res }) => sendJSON(res, 200, { users: d.users.map(u => ({ id: u.id, name: u.name })) }));
+  route('POST', '/api/items/:id/share', async ({ req, res, params, user }) => {
+    const item = getItem(params.id) || fail(404, 'That recording isn’t in the Vault any more.');
+    const b = await readJSON(req);
+    const ids = userIds();
+    const to = [...new Set((Array.isArray(b.to) ? b.to : []).map(String))].filter(id => ids.has(id) && id !== user.id).slice(0, 12);
+    if (!to.length) fail(400, 'Pick who to send it to.');
+    const msg = String(b.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    const t = Number(b.t);
+    const at = Number.isFinite(t) && t >= 1 && (!item.duration || t < item.duration) ? Math.round(t * 10) / 10 : null;
+    activity(user, `${user.name} shared “${clip(item.title, 60)}” with ${names(to.map(userName))}${msg ? `: “${clip(msg, 90)}”` : ''}`, item.id, { share: true, for: to, only: to, msg, t: at });
+    sendJSON(res, 201, { ok: true, sent: to.length });
+  });
+  // Activity a member may see: everything, except shares between other people.
+  const visibleTo = (a, user) => !a.only || a.by === user.id || a.only.includes(user.id);
+
   // ----- notifications -----
   const personal = user => (d.personal[user.id] ||= { stars: [], plays: {} });
   function mineOut(user) {
@@ -154,7 +172,7 @@ export function registerTeam({ route, db, getItem, userName, activity }) {
     if (!p.seenAt) { p.seenAt = Date.now() - 3 * 864e5; db.save(); }
     return {
       seenAt: p.seenAt,
-      unread: d.activity.filter(a => a.by !== user.id && a.at > p.seenAt).length,
+      unread: d.activity.filter(a => a.by !== user.id && a.at > p.seenAt && visibleTo(a, user)).length,
       openTasks: d.tasks.filter(t => !t.done && t.assignees.includes(user.id)).length,
       tasksAt: d.tasksAt,
       activityAt: d.activity[0]?.at || 0
@@ -177,5 +195,5 @@ export function registerTeam({ route, db, getItem, userName, activity }) {
     if (n) d.tasksAt = Date.now();
   }
 
-  return { mineOut, momentAdded, notesChanged, forgetItem };
+  return { mineOut, momentAdded, notesChanged, forgetItem, visibleTo };
 }

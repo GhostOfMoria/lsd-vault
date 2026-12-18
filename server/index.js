@@ -686,8 +686,8 @@ route('POST', '/api/system/tools', async ({ res }) => {
   sendJSON(res, 200, { tools: jobs.tools });
 }, 'infra');
 
-route('GET', '/api/activity', ({ res }) => sendJSON(res, 200, {
-  activity: db.data.activity.slice(0, 60).map(a => ({ ...a, byName: a.by ? userName(a.by) : null }))
+route('GET', '/api/activity', ({ res, user }) => sendJSON(res, 200, {
+  activity: db.data.activity.filter(a => team.visibleTo(a, user)).slice(0, 60).map(a => ({ ...a, byName: a.by ? userName(a.by) : null }))
 }));
 
 // ----- Home (stars and plays), Band pages, Discover (Jam of the Week, top picks): see features.js -----
