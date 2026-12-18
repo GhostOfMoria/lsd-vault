@@ -1,8 +1,9 @@
 // The band's task list, shared by the Tasks screen and the "Your tasks" card on Home.
 // Everyone sees every task. Yours come first, then the ones nobody has taken, then everyone else's.
-import { html, icon, initials, idColor, fmtDate, confirmDialog } from './ui.js';
+import { html, icon, initials, idColor, fmtDate, timeAgo, toast, confirmDialog } from './ui.js';
 import { store, api } from './store.js';
 import { pickRecording } from './pickers.js';
+import { songs, songById, songChip, songOptions, loadSongs } from './songs.js';
 
 export const tasks = { list: [], users: [], at: -1 };
 
@@ -51,8 +52,52 @@ export function groups(list = tasks.list) {
 export const userName = id => (id === store.me.id ? 'You' : tasks.users.find(u => u.id === id)?.name || 'Someone');
 export const face = (id, name) => html`<span class="avatar xs" data-c="${idColor(id)}" aria-hidden="true">${initials(name)}</span>`;
 
+// One task, as a row. The Tasks screen and a song's page both use it; taskClick handles its buttons.
+// `song: false` leaves out the song link (on that song's own page).
+export function taskRow(t, { take = false, song = true } = {}) {
+  const i = t.itemId && store.byId(t.itemId);
+  const sg = song && t.songId && songById(t.songId);
+  return html`<div class="task ${t.done ? 'done' : ''} ${isLate(t) ? 'late' : ''}" data-task="${t.id}" id="task-${t.id}">
+    <button type="button" class="tcheck ${t.done ? 'on' : ''}" data-done aria-pressed="${t.done}" aria-label="${t.done ? 'Done. Tap to open it again' : 'Mark done'}" title="${t.done ? 'Open it again' : 'Mark done'}">${icon('check', 15)}</button>
+    <div class="tbody">
+      <button type="button" class="tt" data-edit>${t.title}</button>
+      ${t.notes ? html`<p class="tn">${t.notes}</p>` : ''}
+      <div class="tmeta">
+        ${t.assignees.length ? t.assignees.map(id => html`<span class="tchip">${face(id, userName(id) === 'You' ? store.me.name : userName(id))}${userName(id)}</span>`) : html`<span class="tchip free">Up for grabs</span>`}
+        ${dueTag(t)}
+        ${sg ? songChip(sg) : ''}
+        ${i ? html`<a class="tchip trec" href="#/item/${i.id}">${icon(i.kind === 'video' ? 'film' : 'wave', 13)}<span>${i.title}</span></a>` : ''}
+        <span class="tby">${t.done ? `Done by ${t.doneByName} ${timeAgo(t.doneAt)}` : `Added by ${t.createdBy === store.me.id ? 'you' : t.createdByName} ${timeAgo(t.createdAt)}`}</span>
+      </div>
+    </div>
+    ${take ? html`<button type="button" class="btn sm" data-take>Take it</button>` : ''}
+  </div>`;
+}
+
+// Tick done, Take it, or open the task to edit it. Returns true when the click was on a task.
+export async function taskClick(e) {
+  const el = e.target.closest('[data-task]');
+  if (!el) return false;
+  const t = tasks.list.find(x => x.id === el.dataset.task);
+  if (!t) return true;
+  try {
+    if (e.target.closest('[data-done]')) {
+      await changeTask(t.id, { done: !t.done });
+      if (!t.done) toast('Done. Nice one.');
+    } else if (e.target.closest('[data-take]')) {
+      await changeTask(t.id, { assignees: [store.me.id] });
+      toast('It’s yours now.');
+    } else if (e.target.closest('[data-edit]')) {
+      await taskDialog(t);
+    }
+  } catch (err) { toast(err.message, 'err'); }
+  return true;
+}
+
 // The add or edit dialog. Resolves to true when something was saved or deleted.
-export function taskDialog(task = null, { itemId = null } = {}) {
+// `songId` and `itemId` fill in the song or recording for a new task.
+export async function taskDialog(task = null, { itemId = null, songId = null } = {}) {
+  if (songs.at < 0) await loadSongs().catch(() => {});
   return new Promise(resolve => {
     const me = store.me.id;
     let rec = task ? task.itemId : itemId;
@@ -70,8 +115,9 @@ export function taskDialog(task = null, { itemId = null } = {}) {
           <span class="hint">Tick nobody and it’s up for grabs: anyone can take it.</span></div>
         <div class="row-2">
           <div class="field"><label for="td-d">Due <span class="faint">(if any)</span></label><input id="td-d" type="date" value="${task?.due || ''}"></div>
-          <div class="field"><label id="td-rl">Recording <span class="faint">(if any)</span></label><div class="td-rec" aria-labelledby="td-rl"></div></div>
+          <div class="field"><label for="td-s">Song <span class="faint">(if any)</span></label><select id="td-s">${songOptions(task ? task.songId : songId)}</select></div>
         </div>
+        <div class="field"><label id="td-rl">Recording <span class="faint">(if any)</span></label><div class="td-rec" aria-labelledby="td-rl"></div></div>
       </div>
       <p class="err-text" role="alert"></p>
       <div class="acts">${task ? html`<button type="button" class="btn danger" data-del>${icon('trash', 15)} Delete</button><span class="spacer"></span>` : ''}
@@ -111,7 +157,8 @@ export function taskDialog(task = null, { itemId = null } = {}) {
         notes: $d('#td-n').value,
         assignees: [...d.querySelectorAll('.who input:checked')].map(x => x.value),
         due: $d('#td-d').value || null,
-        itemId: rec || null
+        itemId: rec || null,
+        songId: $d('#td-s').value || null
       };
       if (!body.title) { err.textContent = 'Say what needs doing.'; return $d('#td-t').focus(); }
       busy = true;

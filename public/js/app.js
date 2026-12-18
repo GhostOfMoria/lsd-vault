@@ -15,11 +15,12 @@ import DiscoverView from './views/discover.js';
 import TasksView from './views/tasks.js';
 import NotesView from './views/notes.js';
 import NewsView from './views/news.js';
+import SongsView from './views/songs.js';
 import { shareDialog } from './share.js';
 
 const app = document.getElementById('app');
-const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, notes: NotesView, news: NewsView, settings: SettingsView };
-const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', notes: 'Band notes', news: 'News feed', settings: 'Settings' };
+const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, songs: SongsView, notes: NotesView, news: NewsView, settings: SettingsView };
+const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', songs: 'Songs', notes: 'Band notes', news: 'News feed', settings: 'Settings' };
 let current = null;
 
 document.addEventListener('vault:toast', e => toast(e.detail.msg, e.detail.kind));
@@ -114,6 +115,7 @@ function renderShell() {
         <a href="#/discover" data-nav="discover">${icon('compass')}<span>Discover</span></a>
         <a href="/fan/" ${standalone ? '' : raw('target="_blank" rel="noopener"')}>${icon('external')}<span>Open fan app</span></a>
         <div class="nav-label">Band</div>
+        <a href="#/songs" data-nav="songs">${icon('song')}<span>Songs</span></a>
         <a href="#/tasks" data-nav="tasks">${icon('tasks')}<span>Tasks</span><span class="badge soft" id="navTasks" hidden title="Your open tasks"></span></a>
         <a href="#/notes" data-nav="notes">${icon('note')}<span>Band notes</span></a>
         <a href="#/settings" data-nav="settings">${icon('settings')}<span>Settings</span></a>

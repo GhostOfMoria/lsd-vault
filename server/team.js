@@ -1,7 +1,7 @@
 // The band working together in the Vault: the task list, notes on recordings, and each member's
 // notifications (what the rest of the band did since they last looked at Home).
 //
-// db.data.tasks = [{ id, title, notes, assignees: [userId], due, itemId, done, doneAt, doneBy, createdBy, createdAt, updatedAt }]
+// db.data.tasks = [{ id, title, notes, assignees: [userId], due, itemId, songId (songs.js), done, doneAt, doneBy, createdBy, createdAt, updatedAt }]
 // db.data.tasksAt: when the task list last changed (Home and Tasks reload when it moves).
 // db.data.personal[userId].seenAt: the newest notification that member has seen.
 // item.notesBy / item.notesAt: who last changed a recording's notes, and when.
@@ -14,7 +14,7 @@ const fmtAt = t => { const s = Math.max(0, Math.floor(t)); return `${Math.floor(
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const names = list => list.length <= 2 ? list.join(' and ') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
 
-export function registerTeam({ route, db, getItem, userName, activity }) {
+export function registerTeam({ route, db, getItem, getSong, userName, activity }) {
   const d = db.data;
   d.tasks ||= [];
   d.tasksAt ||= 0;
@@ -33,7 +33,8 @@ export function registerTeam({ route, db, getItem, userName, activity }) {
       assignees: t.assignees.filter(id => ids.has(id)),
       createdByName: userName(t.createdBy),
       doneByName: t.doneBy ? userName(t.doneBy) : null,
-      itemId: t.itemId && getItem(t.itemId) ? t.itemId : null
+      itemId: t.itemId && getItem(t.itemId) ? t.itemId : null,
+      songId: t.songId && getSong(t.songId) ? t.songId : null
     };
   };
   const listOut = () => ({
@@ -70,6 +71,10 @@ export function registerTeam({ route, db, getItem, userName, activity }) {
       if (b.itemId && !getItem(String(b.itemId))) fail(400, 'That recording isn’t in the Vault any more.');
       t.itemId = b.itemId ? String(b.itemId) : null;
     }
+    if ('songId' in b) {
+      if (b.songId && !getSong(String(b.songId))) fail(400, 'That song isn’t in the Vault any more.');
+      t.songId = b.songId ? String(b.songId) : null;
+    }
     if ('done' in b) t.done = !!b.done;
     return t;
   }
@@ -80,7 +85,7 @@ export function registerTeam({ route, db, getItem, userName, activity }) {
     const b = await readJSON(req);
     if (!('title' in b)) fail(400, 'Say what needs doing.');
     const now = Date.now();
-    const t = clean({ ...b, done: false }, { id: newId(8), title: '', notes: '', assignees: [], due: null, itemId: null, done: false, doneAt: null, doneBy: null, createdBy: user.id, createdAt: now, updatedAt: now });
+    const t = clean({ ...b, done: false }, { id: newId(8), title: '', notes: '', assignees: [], due: null, itemId: null, songId: null, done: false, doneAt: null, doneBy: null, createdBy: user.id, createdAt: now, updatedAt: now });
     d.tasks.push(t);
     changed();
     const others = t.assignees.filter(id => id !== user.id);
@@ -175,6 +180,7 @@ export function registerTeam({ route, db, getItem, userName, activity }) {
       unread: d.activity.filter(a => a.by !== user.id && a.at > p.seenAt && visibleTo(a, user)).length,
       openTasks: d.tasks.filter(t => !t.done && t.assignees.includes(user.id)).length,
       tasksAt: d.tasksAt,
+      songsAt: d.songsAt || 0,
       activityAt: d.activity[0]?.at || 0
     };
   }

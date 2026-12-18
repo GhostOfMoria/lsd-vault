@@ -4,7 +4,8 @@
 import { html, raw, icon, $, fmtTime, fmtDate, timeAgo, starBtn, shareBtn, initials, idColor, dayColor, CATEGORIES } from '../ui.js';
 import { store, api } from '../store.js';
 import { player } from '../player.js';
-import { loadTasks, groups, isLate } from '../tasks.js';
+import { tasks, loadTasks, groups, isLate } from '../tasks.js';
+import { songs, loadSongs } from '../songs.js';
 import { bandNotes } from './notes.js';
 
 const SHOW_STARS = 8;
@@ -23,6 +24,7 @@ function greeting(name) {
 
 // Where a notification leads: the note itself, the task, or the recording.
 function linkOf(a) {
+  if (a.songId) return `#/songs/${encodeURIComponent(a.songId)}${a.songNoteId ? `?n=${encodeURIComponent(a.songNoteId)}` : ''}`;
   if (a.newsId) return `#/news?p=${encodeURIComponent(a.newsId)}`;
   if (a.taskId) return `#/tasks?t=${encodeURIComponent(a.taskId)}`;
   if (a.itemId && !store.byId(a.itemId)) return null;
@@ -151,6 +153,13 @@ export default function HomeView(root) {
     if (n.lastAt) bits.unshift(`Last post ${timeAgo(n.lastAt)}`);
     return bits.join(' · ') || 'Write the first post';
   }
+  function songsStatus() {
+    if (songs.at < 0) return 'Loading…';
+    const working = songs.list.filter(x => x.stage !== 'shelved' && x.stage !== 'ready').length;
+    const open = tasks.list.filter(t => !t.done && t.songId).length;
+    if (!songs.list.length) return 'What the band is writing';
+    return [working ? `${working} in the works` : 'Nothing in the works', open ? plural(open, 'open task') : ''].filter(Boolean).join(' · ');
+  }
   function renderTiles() {
     const now = Date.now();
     const items = store.items;
@@ -168,6 +177,7 @@ export default function HomeView(root) {
     put('tiles', html`
       ${tile('#/library', 3, 'library', 'Library', `${plural(items.length, 'recording')}${fresh ? ` · ${fresh} new this week` : ''}`)}
       ${tile('#/tasks', 1, 'tasks', 'Tasks', !g ? 'Loading…' : g.mine.length || g.free.length ? [g.mine.length ? `${g.mine.length} for you` : '', g.free.length ? `${g.free.length} up for grabs` : ''].filter(Boolean).join(' · ') : 'Nothing open', { warn: !!g?.mine.some(isLate), badge: g?.mine.length || '' })}
+      ${tile('#/songs', 5, 'song', 'Songs', songsStatus())}
       ${tile('#/notes', 7, 'note', 'Band notes', notes.length ? `${plural(notes.length, 'note')}${notesWeek ? ` · ${notesWeek} this week` : ''}` : 'Notes on recordings')}
       ${tile('#/discover', 4, 'compass', 'Discover', !fan ? 'Loading…' : !next ? 'Pick next week’s jam' : live && store.byId(live.itemId) ? `Jam of the Week: ${store.byId(live.itemId).title}` : 'Jam of the Week and top picks', { warn: !!fan && !next })}
       ${tile('#/news', 2, 'news', 'News feed', !newsInfo ? 'Loading…' : newsStatus(newsInfo))}
@@ -216,7 +226,7 @@ export default function HomeView(root) {
       }
       const href = linkOf(a);
       const inner = html`${face(a.by, a.byName || 'Vault')}<span class="ntx"><span class="nt">${a.text}</span>
-        <span class="ns">${a.for?.includes(store.me.id) ? html`<span class="foryou">For you</span>` : ''}${a.momentId || a.note ? html`<span class="nkind">${icon('note', 12)} Note</span>` : a.taskId ? html`<span class="nkind">${icon('tasks', 12)} Task</span>` : ''}<time>${timeAgo(a.at)}</time></span></span>${isNew ? html`<span class="ndot" title="New"></span>` : ''}`;
+        <span class="ns">${a.for?.includes(store.me.id) ? html`<span class="foryou">For you</span>` : ''}${a.momentId || a.note ? html`<span class="nkind">${icon('note', 12)} Note</span>` : a.taskId ? html`<span class="nkind">${icon('tasks', 12)} Task</span>` : a.songId ? html`<span class="nkind">${icon('song', 12)} ${a.songNoteId ? 'Song note' : 'Song'}</span>` : ''}<time>${timeAgo(a.at)}</time></span></span>${isNew ? html`<span class="ndot" title="New"></span>` : ''}`;
       return href ? html`<a class="nrow ${isNew ? 'new' : ''}" href="${href}">${inner}</a>` : html`<div class="nrow ${isNew ? 'new' : ''}">${inner}</div>`;
     };
     put('notify', html`${head('notify', 'bell', 'Notifications', { count: fresh ? `${fresh} new` : '', sub: 'What the rest of the band did, and what they sent you.' })}
@@ -302,6 +312,7 @@ export default function HomeView(root) {
   render();
   loadNotify();
   loadTasks().catch(() => {}).finally(() => { tasksReady = true; renderPills(); renderTiles(); });
+  loadSongs().catch(() => {}).finally(renderTiles);
   api('GET', '/api/news').then(r => {
     const t = r.now || Date.now();
     const live = r.news.filter(p => p.state === 'live' && p.at <= t);
@@ -315,11 +326,13 @@ export default function HomeView(root) {
   // Every 20 seconds the Vault checks in (store.js); notifications and tasks load again only when they changed.
   const unsub = store.subscribe(what => {
     if (what === 'tasks') { renderPills(); renderTiles(); return; }
+    if (what === 'songs') { renderTiles(); return; }
     if (what === 'seen') return;
     if (what === 'items' || what === 'mine' || what === 'posts') {
       renderJump(); renderTiles(); renderStars();
       if (store.mine.activityAt !== notifyAt && notify) loadNotify();
       if (tasksReady) loadTasks({ ifChanged: true }).catch(() => {});
+      if (songs.at >= 0) loadSongs({ ifChanged: true }).catch(() => {});
     }
   });
   const onVisible = () => { if (!document.hidden) markSeen(); };
