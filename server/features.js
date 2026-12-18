@@ -83,9 +83,14 @@ export function registerFeatures({ route, db, P, getItem, needItem, userName, ac
     types: SECTION_TYPES
   });
 
+  // Other parts of the Vault that use these photos (the news feed): `all()` is every photo they hold,
+  // `live()` the ones fans can see now.
+  const imageUsers = [];
+  const addImageUser = u => imageUsers.push(u);
+
   // Photos nobody uses any more go after a day (a newer upload may not be in the draft yet).
   async function cleanImages() {
-    const used = new Set([...bandImages(band.draft), ...bandImages(band.live)]);
+    const used = new Set([...bandImages(band.draft), ...bandImages(band.live), ...imageUsers.flatMap(u => [...u.all()])]);
     for (const f of await fsp.readdir(P.brand).catch(() => [])) {
       if (!isImageName(f) || used.has(f)) continue;
       const file = path.join(P.brand, f);
@@ -119,7 +124,7 @@ export function registerFeatures({ route, db, P, getItem, needItem, userName, ac
     sendJSON(res, 200, bandOut());
   });
 
-  // A photo for the Band pages. The Vault shrinks big photos before sending them.
+  // A photo for the Band pages or a news post. The Vault shrinks big photos before sending them.
   route('PUT', '/api/band/image', async ({ req, res }) => {
     const ext = IMAGE_TYPES[String(req.headers['content-type'] || '').split(';')[0].trim()];
     if (!ext) fail(415, 'Use a JPG, PNG, WebP or GIF picture.');
@@ -273,7 +278,7 @@ export function registerFeatures({ route, db, P, getItem, needItem, userName, ac
   route('GET', '/fan-media/img/:file', async ({ req, res, params }) => {
     const f = params.file;
     if (!isImageName(f)) fail(404, 'Not found');
-    const live = bandImages({ sections: visibleSections(band.live, fanVisible) }).has(f);
+    const live = bandImages({ sections: visibleSections(band.live, fanVisible) }).has(f) || imageUsers.some(u => u.live().has(f));
     if (!live && !auth.sessionUser(db, req)) fail(404, 'Not found');
     await streamFile(req, res, path.join(P.brand, f), { cache: live ? 'public, max-age=86400' : 'private, max-age=0' });
   }, 'none');
@@ -295,5 +300,5 @@ export function registerFeatures({ route, db, P, getItem, needItem, userName, ac
     });
   }, 'none');
 
-  return { personalOut, forgetItem, freeWeekOf };
+  return { personalOut, forgetItem, freeWeekOf, fanVisible, addImageUser, cleanImages };
 }

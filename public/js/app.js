@@ -14,11 +14,12 @@ import BandView from './views/band.js';
 import DiscoverView from './views/discover.js';
 import TasksView from './views/tasks.js';
 import NotesView from './views/notes.js';
+import NewsView from './views/news.js';
 import { shareDialog } from './share.js';
 
 const app = document.getElementById('app');
-const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, notes: NotesView, settings: SettingsView };
-const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', notes: 'Band notes', settings: 'Settings' };
+const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, notes: NotesView, news: NewsView, settings: SettingsView };
+const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', notes: 'Band notes', news: 'News feed', settings: 'Settings' };
 let current = null;
 
 document.addEventListener('vault:toast', e => toast(e.detail.msg, e.detail.kind));
@@ -107,6 +108,7 @@ function renderShell() {
         <a href="#/upload" data-nav="upload">${icon('upload')}<span>Upload</span><span class="badge" id="navUp" hidden></span></a>
         <a href="#/publish" data-nav="publish">${icon('send')}<span>Publishing</span><span class="count" id="navPosts"></span></a>
         <div class="nav-label">Fan app</div>
+        <a href="#/news" data-nav="news">${icon('news')}<span>News feed</span></a>
         <a href="#/design" data-nav="design">${icon('palette')}<span>App design</span></a>
         <a href="#/band" data-nav="band">${icon('people')}<span>Band pages</span></a>
         <a href="#/discover" data-nav="discover">${icon('compass')}<span>Discover</span></a>
@@ -154,12 +156,20 @@ function updateSide() {
   }
 }
 
+// The fan app's logo in the sidebar, and its colors for the waveforms.
 async function loadBrandLogo() {
   try {
     const t = await api('GET', '/api/fan/theme');
     const logo = t.theme?.brand?.logo;
     if (logo) $('#brandMark').innerHTML = html`<img src="/fan-media/logo/${logo}" alt="">`.s;
-  } catch { /* keep the default mark */ }
+    const c = t.theme?.color;
+    const hex = v => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : null);
+    if (hex(c?.accent2) && hex(c?.accent)) {
+      document.documentElement.style.setProperty('--wave-1', c.accent2);
+      document.documentElement.style.setProperty('--wave-2', c.accent);
+      window.dispatchEvent(new Event('vault:colors'));
+    }
+  } catch { /* keep the default mark and colors */ }
 }
 
 function bindGlobalDrop() {

@@ -118,7 +118,9 @@ const P = {
   tasks: '<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.5 6.5 1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 17.5 5 19l2.5-3"/>',
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   note: '<path d="M5 4h14v10.5L13.5 20H5z"/><path d="M13.5 20v-5.5H19"/><path d="M8.5 9h7M8.5 12.5h3.5"/>',
-  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  news: '<path d="M4 10v4a1 1 0 0 0 1 1h2l6 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
 };
 export const icon = (name, size = 18) =>
   raw(`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`);
@@ -176,39 +178,10 @@ export function promptDialog({ title, body, label, value = '', placeholder = '',
   });
 }
 
-export function decodePeaks(b64) {
-  if (!b64) return null;
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-// Draws a mirrored bar waveform. `progress` 0..1 colors the played part.
-export function drawWave(canvas, peaks, { progress = 0, color = '#3a3645', played = '#d4ff4a', previewEnd = null } = {}) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (!w || !h) return;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const data = peaks || new Uint8Array(200).fill(18);
-  const gap = 2;
-  const n = Math.max(20, Math.min(data.length, Math.floor(w / 4)));
-  const bw = (w - gap * (n - 1)) / n;
-  for (let i = 0; i < n; i++) {
-    const a = Math.floor((i * data.length) / n), z = Math.max(a + 1, Math.floor(((i + 1) * data.length) / n));
-    let v = 0;
-    for (let j = a; j < z; j++) v = Math.max(v, data[j]);
-    const bh = Math.max(2, (v / 255) * (h - 4));
-    const x = i * (bw + gap);
-    const frac = (i + 0.5) / n;
-    ctx.fillStyle = frac <= progress ? played : previewEnd != null && frac > previewEnd ? '#2a2833' : color;
-    ctx.beginPath();
-    ctx.roundRect(x, (h - bh) / 2, bw, bh, Math.min(2, bw / 2));
-    ctx.fill();
-  }
+// The waveform's gradient: the fan app's published colors (app.js sets --wave-1/--wave-2 from them).
+export function waveColors() {
+  const css = getComputedStyle(document.documentElement);
+  return [css.getPropertyValue('--wave-1').trim() || '#ff4fb4', css.getPropertyValue('--wave-2').trim() || '#d4ff4a'];
 }
 
 // Moves to another Vault screen without a browser navigation, so the music keeps playing.

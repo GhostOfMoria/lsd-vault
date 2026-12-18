@@ -23,6 +23,7 @@ function greeting(name) {
 
 // Where a notification leads: the note itself, the task, or the recording.
 function linkOf(a) {
+  if (a.newsId) return `#/news?p=${encodeURIComponent(a.newsId)}`;
   if (a.taskId) return `#/tasks?t=${encodeURIComponent(a.taskId)}`;
   if (a.itemId && !store.byId(a.itemId)) return null;
   if (a.momentId) return `#/item/${a.itemId}?m=${encodeURIComponent(a.momentId)}`;
@@ -41,6 +42,7 @@ export default function HomeView(root) {
   const more = {};     // cards showing their longer list
   let fan = null;      // Jam of the Week and picks, from /api/discover
   let bandChanged = false;
+  let newsInfo = null; // { live, scheduled, drafts, lastAt } from /api/news
   let notify = null;   // the band's recent activity, from /api/activity
   let notifyAt = -1;   // store.mine.activityAt when it was loaded
   const seenBefore = store.mine.seenAt || 0; // what was already seen when Home opened: newer gets a dot
@@ -144,6 +146,11 @@ export default function HomeView(root) {
   }
 
   // ---------- tiles: every part of the Vault, with how it's doing ----------
+  function newsStatus(n) {
+    const bits = [n.scheduled ? `${n.scheduled} scheduled` : '', n.drafts ? plural(n.drafts, 'draft') : ''].filter(Boolean);
+    if (n.lastAt) bits.unshift(`Last post ${timeAgo(n.lastAt)}`);
+    return bits.join(' · ') || 'Write the first post';
+  }
   function renderTiles() {
     const now = Date.now();
     const items = store.items;
@@ -163,7 +170,7 @@ export default function HomeView(root) {
       ${tile('#/tasks', 1, 'tasks', 'Tasks', !g ? 'Loading…' : g.mine.length || g.free.length ? [g.mine.length ? `${g.mine.length} for you` : '', g.free.length ? `${g.free.length} up for grabs` : ''].filter(Boolean).join(' · ') : 'Nothing open', { warn: !!g?.mine.some(isLate), badge: g?.mine.length || '' })}
       ${tile('#/notes', 7, 'note', 'Band notes', notes.length ? `${plural(notes.length, 'note')}${notesWeek ? ` · ${notesWeek} this week` : ''}` : 'Notes on recordings')}
       ${tile('#/discover', 4, 'compass', 'Discover', !fan ? 'Loading…' : !next ? 'Pick next week’s jam' : live && store.byId(live.itemId) ? `Jam of the Week: ${store.byId(live.itemId).title}` : 'Jam of the Week and top picks', { warn: !!fan && !next })}
-      ${tile('#/upload', 2, 'upload', 'Upload', 'Add audio and video')}
+      ${tile('#/news', 2, 'news', 'News feed', !newsInfo ? 'Loading…' : newsStatus(newsInfo))}
       ${tile('#/publish', 0, 'send', 'Publishing', toPost ? `${plural(toPost, 'post')} to finish` : 'Clips for socials')}
       ${tile('#/band', 6, 'people', 'Band pages', bandChanged ? 'Changes not published' : 'Bio, photos and gear', { warn: bandChanged })}
       ${tile('#/design', 5, 'palette', 'App design', 'Colors, fonts and logo')}
@@ -295,6 +302,11 @@ export default function HomeView(root) {
   render();
   loadNotify();
   loadTasks().catch(() => {}).finally(() => { tasksReady = true; renderPills(); renderTiles(); });
+  api('GET', '/api/news').then(r => {
+    const t = r.now || Date.now();
+    const live = r.news.filter(p => p.state === 'live' && p.at <= t);
+    newsInfo = { live: live.length, scheduled: r.news.filter(p => p.state === 'live' && p.at > t).length, drafts: r.news.filter(p => p.state === 'draft').length, lastAt: Math.max(0, ...live.map(p => p.at)) };
+  }).catch(() => { newsInfo = { live: 0, scheduled: 0, drafts: 0, lastAt: 0 }; }).finally(renderTiles);
   Promise.all([api('GET', '/api/discover'), api('GET', '/api/band')]).then(([d, b]) => {
     fan = d;
     bandChanged = b.changed;

@@ -1,6 +1,6 @@
 // App design: the fan app's fonts, colors, background and layout, with a live phone preview.
 // Changes save as a draft automatically. Fans only see them after "Publish to fan app".
-import { html, icon, $, $$, toast, confirmDialog, debounce, timeAgo } from '../ui.js';
+import { html, raw, icon, $, $$, toast, confirmDialog, debounce, timeAgo } from '../ui.js';
 import { api } from '../store.js';
 
 const PRESETS = [
@@ -279,10 +279,10 @@ export default function DesignView(root) {
       <section class="card">
         <div class="card-head"><div><h2>Home screen layout</h2><p>Choose which sections show and in what order.</p></div></div>
         <div class="fields">
-          <div class="section-list">${d.layout.sections.map((s, i) => html`<div class="section-item ${s.on ? '' : 'off'}">
-            <span class="nm">${o.sections[s.id]}</span>
-            <button class="icon-btn" data-move="${i}" data-dir="-1" aria-label="Move ${o.sections[s.id]} up" ${i === 0 ? 'disabled' : ''}>${icon('up', 16)}</button>
-            <button class="icon-btn" data-move="${i}" data-dir="1" aria-label="Move ${o.sections[s.id]} down" ${i === d.layout.sections.length - 1 ? 'disabled' : ''}>${icon('down', 16)}</button>
+          <div class="section-list">${d.layout.sections.map((s, i, all) => html`<div class="section-item ${s.on ? '' : 'off'}">
+            <span class="nm">${o.sections[s.id]}${s.id === 'jotw' ? html` <span class="faint small">· pinned to the top</span>` : ''}</span>
+            <button class="icon-btn" data-move="${i}" data-dir="-1" aria-label="Move ${o.sections[s.id]} up" ${s.id === 'jotw' ? raw('style="visibility:hidden"') : ''} ${i === 0 || s.id === 'jotw' || all[i - 1]?.id === 'jotw' ? 'disabled' : ''}>${icon('up', 16)}</button>
+            <button class="icon-btn" data-move="${i}" data-dir="1" aria-label="Move ${o.sections[s.id]} down" ${s.id === 'jotw' ? raw('style="visibility:hidden"') : ''} ${i === all.length - 1 || s.id === 'jotw' ? 'disabled' : ''}>${icon('down', 16)}</button>
             <label class="switch"><span class="sr">Show ${o.sections[s.id]}</span><input type="checkbox" data-section="${i}" ${s.on ? 'checked' : ''}></label>
           </div>`)}</div>
           ${seg('layout.cardStyle', [['glass', 'Glass'], ['solid', 'Solid'], ['outline', 'Outline']], 'Card style')}

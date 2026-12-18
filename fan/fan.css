@@ -178,3 +178,41 @@ h1 .date { font-size: 0.82em; }
 .tabs a[aria-current="page"] { color: var(--accent); }
 .tabs svg { width: 24px; height: 24px; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 160px; z-index: 9; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-weight: 600; font-size: 14px; max-width: calc(100% - 40px); text-align: center; }
+
+/* Home: the Jam of the Week, pinned to the top and kept small */
+.jotw.pin { padding: 12px 14px 12px; }
+.pin-top { display: flex; align-items: center; gap: 8px; }
+.pin-top .eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.pin-top .badge { height: 22px; font-size: 11px; }
+.pin-row { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; margin-top: 8px; }
+.pin-row .play { width: 44px; height: 44px; }
+.pin-tx { text-decoration: none; min-width: 0; }
+.pin-tx b { display: block; font-family: var(--display); font-weight: var(--h-weight); font-size: calc(18px * var(--h-scale)); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: var(--h-case); letter-spacing: var(--h-track); }
+.pin-tx > span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wave.slim { height: 40px; margin: 10px 0 0; }
+.pin-note { margin-top: 8px; font-size: 14px; font-style: italic; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Home: the band's news feed */
+.feed .section-title { margin: 6px 2px 10px; }
+.post-head { display: flex; align-items: center; gap: 10px; }
+.post-av { width: 38px; height: 38px; border-radius: 50%; flex: none; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.post-av img { width: 100%; height: 100%; object-fit: contain; }
+.post-av .mark { width: 100%; height: 100%; border-radius: 50%; background: conic-gradient(from 210deg, var(--accent2), #ffb84a, var(--accent), #4af0ff, #9a5bff, var(--accent2)); }
+.post-by { display: grid; min-width: 0; flex: 1; }
+.post-by b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.post-by time { color: var(--muted); font-size: 13px; }
+.post-text { margin-top: 10px; overflow-wrap: anywhere; }
+.post-text p + p { margin-top: 10px; }
+.post-text a { color: var(--accent); }
+.post-photos { display: grid; gap: 4px; margin-top: 12px; border-radius: calc(var(--radius) * 0.7); overflow: hidden; }
+.post-photos .ph { position: relative; padding: 0; border: 0; cursor: zoom-in; background: color-mix(in srgb, var(--text) 8%, transparent); aspect-ratio: 4 / 3; overflow: hidden; }
+.post-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.post-photos.n1 .ph { aspect-ratio: auto; max-height: 520px; }
+.post-photos.n1 img { height: auto; max-height: 520px; }
+.post-photos.n2, .post-photos.n4 { grid-template-columns: 1fr 1fr; }
+.post-photos.n2 .ph { aspect-ratio: 3 / 4; }
+.post-photos.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; aspect-ratio: 4 / 3; }
+.post-photos.n3 .ph { aspect-ratio: auto; }
+.post-photos.n3 .ph:first-child { grid-row: span 2; }
+.ph-more { position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.45); }
+.post .vid { margin: 12px 0 0; }

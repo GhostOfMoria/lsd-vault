@@ -151,22 +151,46 @@ export function encodePeaks(values) {
   return bytes.toString('base64');
 }
 
+// The detailed waveform: WAVE_POINTS loudest-sample values, then as many average-loudness (RMS)
+// values, each 0-255. Kept in <library>/.vault/derived/<id>/wave.bin, not in db.json, and loaded
+// only by screens that draw a big waveform. item.peaks (200 values) stays for everything else.
+export const WAVE_POINTS = 2000;
+export function encodeWave(peak, rms) {
+  let max = 0;
+  for (const v of peak) if (v > max) max = v;
+  const n = peak.length, out = Buffer.alloc(n * 2);
+  const k = v => (max > 0 ? Math.min(255, Math.round(Math.pow(v / max, 0.8) * 255)) : 0);
+  for (let i = 0; i < n; i++) { out[i] = k(peak[i]); out[n + i] = k(rms[i]); }
+  return out;
+}
+// The 200-value summary (item.peaks) from the detailed peaks.
+export function summarizePeaks(peak, buckets = 200) {
+  const out = new Float32Array(buckets);
+  for (let b = 0; b < buckets; b++) {
+    const a = Math.floor((b * peak.length) / buckets), z = Math.max(a + 1, Math.floor(((b + 1) * peak.length) / buckets));
+    let m = 0;
+    for (let i = a; i < z && i < peak.length; i++) if (peak[i] > m) m = peak[i];
+    out[b] = m;
+  }
+  return encodePeaks(out);
+}
+
 // Reads small windows spread across the file instead of the whole thing,
-// so a two-hour, 2 GB jam takes a second or two.
-export async function wavPeaks(file, info, buckets = 200) {
+// so a two-hour, 2 GB jam takes a few seconds. Returns { peak, rms }, WAVE_POINTS values each.
+export async function wavPeaks(file, info, buckets = WAVE_POINTS) {
   if (!info?.supported || !info.frames) return null;
   const { frames, blockAlign, bits, format, channels, dataOffset } = info;
   const bps = bits / 8;
   const chs = Math.min(channels, 2);
   const perBucket = frames / buckets;
-  const W = 12;
-  const winFrames = Math.max(1, Math.min(2048, Math.floor(perBucket / W) || 1));
+  const W = 4;
+  const winFrames = Math.max(1, Math.min(1024, Math.floor(perBucket / W) || 1));
   const buf = Buffer.alloc(winFrames * blockAlign);
-  const out = new Float32Array(buckets);
+  const peak = new Float32Array(buckets), rms = new Float32Array(buckets);
   const fh = await fsp.open(file, 'r');
   try {
     for (let b = 0; b < buckets; b++) {
-      let peak = 0;
+      let p = 0, sq = 0, count = 0;
       for (let w = 0; w < W; w++) {
         const center = b * perBucket + ((w + 0.5) * perBucket) / W;
         const startFrame = Math.max(0, Math.min(frames - winFrames, Math.floor(center - winFrames / 2)));
@@ -175,16 +199,19 @@ export async function wavPeaks(file, info, buckets = 200) {
         for (let i = 0; i < n; i++) {
           for (let c = 0; c < chs; c++) {
             const v = Math.abs(sampleAt(buf, i * blockAlign + c * bps, bits, format));
-            if (v > peak) peak = v;
+            if (v > p) p = v;
+            sq += v * v;
+            count++;
           }
         }
       }
-      out[b] = peak;
+      peak[b] = p;
+      rms[b] = count ? Math.sqrt(sq / count) : 0;
     }
   } finally {
     await fh.close();
   }
-  return encodePeaks(out);
+  return { peak, rms };
 }
 
 // Copies a time range of a WAV into a new WAV, no re-encoding.

@@ -20,6 +20,7 @@ import { createUpdater } from './updater.js';
 import { registerFeatures } from './features.js';
 import { registerRemoteUpdate } from './remote-update.js';
 import { registerTeam } from './team.js';
+import { registerNews } from './news.js';
 
 const VERSION = '0.1.0';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -476,6 +477,7 @@ route('DELETE', '/api/items/:id', async ({ res, params, user }) => {
   for (const i of items()) if (i.parentId === item.id) i.parentId = null;
   features.forgetItem(item.id);
   team.forgetItem(item.id);
+  news.forgetItem(item.id);
   db.save();
   activity(user, `${user.name} moved “${item.title}” to the trash`);
   sendJSON(res, 200, { ok: true });
@@ -562,6 +564,13 @@ route('GET', '/media/:id/:variant', async ({ req, res, params, url }) => {
     downloadName = ref === item.files.original ? item.files.original.name : safeName(`${item.title}${extOf(file)}`);
   }
   await streamFile(req, res, file, { downloadName });
+});
+
+// The detailed waveform (see WAVE_POINTS in media.js). The address carries ?v=<waveAt>, so it can be kept.
+route('GET', '/api/items/:id/wave', async ({ req, res, params }) => {
+  const item = needItem(params.id);
+  if (!(item.waveAt > 0)) fail(404, 'No detailed waveform yet.');
+  await streamFile(req, res, path.join(P.derived, item.id, 'wave.bin'), { cache: 'private, max-age=31536000' });
 });
 
 // ----- publishing to other platforms -----
@@ -695,6 +704,8 @@ const features = registerFeatures({ route, db, P, getItem, needItem, userName, a
 // Updates sent from a band member's PC (tools/send-update.mjs), for a studio PC that can't reach GitHub.
 // Tasks, notes on recordings and notifications: see team.js
 const team = registerTeam({ route, db, getItem, userName, activity });
+// The fan app's news feed: posts with photos and a recording, now or scheduled. See news.js
+const news = registerNews({ route, db, P, getItem, fanVisible: features.fanVisible, userName, activity, addImageUser: features.addImageUser, cleanImages: features.cleanImages });
 const remoteUpdate = registerRemoteUpdate({ route, db, root: ROOT, updater, activity, userName });
 
 // ----- fan app (public) -----
@@ -704,7 +715,7 @@ const fanAccess = i => (i.fan.access !== 'off' && features.freeWeekOf(i) ? 'free
 const fanItem = i => ({
   id: i.id, title: i.title, kind: i.kind, category: i.category, recordedOn: i.recordedOn, duration: i.duration,
   access: fanAccess(i), price: fanAccess(i) === 'sale' ? i.fan.price : null,
-  previewSec: i.files.preview ? i.files.preview.sec : 0, featured: i.fan.featured, peaks: i.peaks,
+  previewSec: i.files.preview ? i.files.preview.sec : 0, featured: i.fan.featured, peaks: i.peaks, wave: i.waveAt > 0 ? i.waveAt : 0,
   poster: !!i.files.poster, publishedAt: i.fan.publishedAt,
   // Members get the hi-fi version; everyone else gets the standard one.
   quality: {
@@ -728,6 +739,12 @@ route('GET', '/fan-media/:id/poster', async ({ req, res, params }) => {
   const i = getItem(params.id);
   if (!i || i.fan.access === 'off' || !i.files.poster) fail(404, 'Not found');
   await streamFile(req, res, absPath(LIB, i.files.poster.path), { cache: 'public, max-age=300' });
+}, 'none');
+
+route('GET', '/fan-media/:id/wave', async ({ req, res, params }) => {
+  const i = getItem(params.id);
+  if (!i || i.fan.access === 'off' || i.status !== 'ready' || !(i.waveAt > 0)) fail(404, 'Not found');
+  await streamFile(req, res, path.join(P.derived, i.id, 'wave.bin'), { cache: 'public, max-age=86400' });
 }, 'none');
 
 route('GET', '/fan-media/:id', async ({ req, res, params }) => {

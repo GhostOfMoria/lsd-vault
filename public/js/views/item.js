@@ -1,9 +1,10 @@
 // One recording: listen, mark moments, edit details, cut clips, publish.
-import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, decodePeaks, drawWave, debounce, toast, confirmDialog, go, starBtn, shareBtn, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
+import { html, icon, $, $$, fmtTime, fmtDate, fmtBytes, timeAgo, parseTime, waveColors, debounce, toast, confirmDialog, go, starBtn, shareBtn, ACCESS, CATEGORIES, PLATFORMS } from '../ui.js';
 import { store, api, putItem, patchItem, syncSoon, refreshPosts, refreshItems, playCounter } from '../store.js';
 import { player } from '../player.js';
 import { folderOf, itemFolder, homeFolder, sessionFolder, folderOptions, newFolder } from '../folders.js';
 import { openInLibrary } from './library.js';
+import { fromPeaks, loadWave, drawWave } from '/fan/wave.js';
 
 const PREVIEWS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']];
 const DATE_FROM = { name: 'Read from the folder or file name.', file: 'Taken from the file’s date. Check it’s right.', manual: 'Set by hand.' };
@@ -21,7 +22,18 @@ export default function ItemView(root, route) {
     return;
   }
   const isVideo = item.kind === 'video';
-  let peaks = decodePeaks(item.peaks);
+  // The waveform: the 200-value summary at once, then the detailed one when it has loaded.
+  let wv = fromPeaks(item.peaks);
+  let wvKey = '';
+  function useDetailedWave() {
+    const key = `${item.peaks}|${item.waveAt}`;
+    if (key === wvKey) return;
+    wvKey = key;
+    if (!(item.waveAt > 0)) { wv = fromPeaks(item.peaks) || wv; return; }
+    const url = `/api/items/${encodeURIComponent(item.id)}/wave?v=${item.waveAt}`;
+    const got = loadWave(url, w => { if (w && wvKey === key) { wv = w; paint(); } });
+    wv = got || fromPeaks(item.peaks) || wv;
+  }
   let video = null;
   let timeEdited = false;
 
@@ -100,7 +112,9 @@ export default function ItemView(root, route) {
   function paint() {
     if (!canvas || wave.hidden) return;
     const len = length();
-    drawWave(canvas, peaks, { progress: scrub != null ? scrub.p : len ? now() / len : 0 });
+    // Full color until it plays; then the part still to come is dimmer.
+    const active = scrub != null || (isVideo ? !!video && video.currentTime > 0 : isCurrent());
+    drawWave(canvas, wv, { progress: scrub != null ? scrub.p : active && len ? now() / len : null, colors: waveColors() });
     const key = `${Math.round(len)}|${selected}|${item.moments.map(m => `${m.id}@${m.t}`).join(',')}`;
     if (key !== marksKey) {
       marksKey = key;
@@ -221,7 +235,7 @@ export default function ItemView(root, route) {
     video.addEventListener('loadedmetadata', () => { if (!item.duration && Number.isFinite(video.duration)) patchItem(item.id, { duration: video.duration }).catch(() => {}); });
     video.addEventListener('error', () => { if (video.error) toast('This video can’t play in the browser yet. Installing ffmpeg on the studio PC makes a playable copy.', 'err'); });
     if (route.query.get('play')) video.play().catch(() => {});
-    if (peaks) wave.hidden = false;
+    if (wv) wave.hidden = false;
   }
   document.addEventListener('vault:audio-start', pauseVideo);
   function pauseVideo() { video?.pause(); }
@@ -397,8 +411,8 @@ export default function ItemView(root, route) {
     renderMeta(); renderFan(); renderShare(); renderFiles(); renderMoments();
     if (!$('#clipCard form', root) || item.status !== root.dataset.lastStatus) renderClip();
     root.dataset.lastStatus = item.status;
-    const p = decodePeaks(item.peaks);
-    if (p && (!peaks || item.peaks !== root.dataset.peaks)) { peaks = p; root.dataset.peaks = item.peaks; if (wave) wave.hidden = false; }
+    useDetailedWave();
+    if (wv && wave) wave.hidden = false;
     $('#dateHint', root).textContent = DATE_FROM[item.dateFrom] || '';
     renderFolder();
     tick();
@@ -472,6 +486,7 @@ export default function ItemView(root, route) {
     n.classList.add('flash');
   });
   const ro = new ResizeObserver(() => paint());
+  window.addEventListener('vault:colors', paint);
   if (wave) ro.observe(wave);
   const unplay = player.on(tick);
   const unsub = store.subscribe(what => {
@@ -485,6 +500,7 @@ export default function ItemView(root, route) {
       unplay(); unsub(); ro.disconnect();
       document.removeEventListener('vault:audio-start', pauseVideo);
       document.removeEventListener('vault:moment', onBarMoment);
+      window.removeEventListener('vault:colors', paint);
       if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
     }
   };

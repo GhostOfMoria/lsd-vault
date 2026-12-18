@@ -58,9 +58,11 @@ export const DISPLAY_FONTS = Object.values(DISPLAY_FONT_GROUPS).flat();
 export const DATE_FONTS = Object.values(DATE_FONT_GROUPS).flat();
 export const BODY_FONTS = Object.values(BODY_FONT_GROUPS).flat();
 export const PALETTES = ['Nebula', 'Acid', 'Sunset'];
+// Home's sections, in their default order. The Jam of the Week is always pinned to the top.
 export const SECTIONS = {
-  live: 'Live show banner',
   jotw: 'Jam of the Week',
+  news: 'News feed',
+  live: 'Live show banner',
   featured: 'Featured jam',
   release: 'Newest release',
   archive: 'From the Jam Archive',
@@ -102,6 +104,9 @@ export function sanitizeTheme(input) {
       sections.push({ id: s.id, on: bool(s.on, true) });
     }
   }
+  // The Jam of the Week is pinned to the top of Home.
+  const pinned = sections.findIndex(s => s.id === 'jotw');
+  if (pinned > 0) sections.unshift(...sections.splice(pinned, 1));
   // A section added in a newer Vault goes where it sits in the defaults.
   D.layout.sections.forEach((s, i) => { if (!seen.has(s.id)) sections.splice(Math.min(i, sections.length), 0, { ...s }); });
 

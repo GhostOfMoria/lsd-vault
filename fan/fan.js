@@ -2,6 +2,7 @@
 // Reads the published design from the Vault. Inside the Vault's App design screen it runs as a
 // live preview and follows the draft instead.
 import { createPsy, GRADIENTS } from './psy.js';
+import { fromPeaks, loadWave, drawWave as paintWave } from './wave.js';
 
 const preview = new URLSearchParams(location.search).has('preview');
 const $ = s => document.querySelector(s);
@@ -23,7 +24,8 @@ const ICON = {
   join: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/>',
   pause: '<rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/>',
-  hifi: '<path d="M2 12h2l2-6 3 12 3-15 3 15 3-9 2 3h2"/>'
+  hifi: '<path d="M2 12h2l2-6 3 12 3-15 3 15 3-9 2 3h2"/>',
+  pin: '<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 14v7"/>'
 };
 const svg = (n, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -40,6 +42,8 @@ let items = [];
 let usingSamples = false;
 let bandSections = [];                                         // the Band pages, as the Vault published them
 let disc = { jotw: { now: null, next: null, past: [] }, picks: [] }; // Jam of the Week and the band's picks
+let news = [];                                                 // the band's posts, newest first
+const NEWS_PAGE = 5;
 const psy = createPsy($('#psy'));
 const audio = new Audio();
 let nowItem = null;
@@ -168,29 +172,19 @@ function jotwCard(e, it, { more = false } = {}) {
   </section>`;
 }
 
-function drawWave(canvas, it, progress = 0) {
+// The waveform in the design's two accent colors. The detailed one loads once per jam; until then
+// (and for samples) the short summary that came with the list stands in.
+// progress: 0..1 while this jam plays, otherwise null. Past the free preview it's greyed out.
+function drawWave(canvas, it, progress = null) {
   if (!canvas) return;
-  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
-  if (!w) return;
-  canvas.width = w * dpr; canvas.height = h * dpr;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
-  const bin = atob(it.peaks || SAMPLE_PEAKS);
-  const n = 56, gap = 3, bw = (w - gap * (n - 1)) / n;
+  const wave = (it.wave > 0 && !it.sample && loadWave(`/fan-media/${encodeURIComponent(it.id)}/wave?v=${it.wave}`, () => drawWaves())) || fromPeaks(it.peaks || SAMPLE_PEAKS);
   const css = getComputedStyle(document.documentElement);
   const previewEnd = it.access === 'free' || !it.duration ? 1 : Math.min(1, (it.previewSec || 0) / it.duration);
-  for (let i = 0; i < n; i++) {
-    const a = Math.floor((i * bin.length) / n), z = Math.floor(((i + 1) * bin.length) / n);
-    let v = 0;
-    for (let j = a; j < z; j++) v = Math.max(v, bin.charCodeAt(j));
-    const bh = Math.max(3, (v / 255) * h);
-    const f = (i + 0.5) / n;
-    ctx.globalAlpha = f <= previewEnd ? 1 : 0.28;
-    ctx.fillStyle = f <= progress ? css.getPropertyValue('--accent').trim() : f <= previewEnd ? css.getPropertyValue('--text').trim() : css.getPropertyValue('--muted').trim();
-    ctx.beginPath();
-    ctx.roundRect(i * (bw + gap), (h - bh) / 2, bw, bh, bw / 2);
-    ctx.fill();
-  }
+  paintWave(canvas, wave, {
+    progress, previewEnd,
+    colors: [css.getPropertyValue('--accent2').trim() || '#ff4fb4', css.getPropertyValue('--accent').trim() || '#d4ff4a'],
+    rest: css.getPropertyValue('--muted').trim() || '#8a8496'
+  });
 }
 
 function playLabel(it, size = 22) {
@@ -208,7 +202,16 @@ const SECTIONS = {
   jotw: () => {
     const e = disc.jotw.now;
     const it = e && itemById(e.itemId);
-    return it ? jotwCard(e, it, { more: true }) : '';
+    return it ? jotwPin(e, it) : '';
+  },
+  news: () => {
+    const list = newsList();
+    if (!list.length) return '';
+    return `<section class="feed" aria-label="News from the band">
+      <div class="section-title"><h3>News</h3></div>
+      <div class="stack" id="feed">${list.slice(0, NEWS_PAGE).map(postCard).join('')}</div>
+      ${list.length > NEWS_PAGE ? '<button class="btn alt block" id="moreNews" style="margin-top:var(--gap)">Show more</button>' : ''}
+    </section>`;
   },
   featured: () => {
     const it = featured();
@@ -253,10 +256,68 @@ const SECTIONS = {
     </section>` : '')
 };
 
+// Home's Jam of the Week: pinned to the top, small, with the note kept to two lines.
+function jotwPin(e, it) {
+  const href = theme.nav.discover ? '#/discover' : `#/jam/${esc(it.id)}`;
+  return `<section class="card jotw pin">
+    <div class="pin-top"><span class="eyebrow">${svg('pin', 13)} Jam of the Week</span><span class="spacer"></span>${sampleBadge(it)}${e.free ? '<span class="badge free">Free this week</span>' : accessBadge(it)}</div>
+    <div class="pin-row">
+      <button class="play" data-play="${esc(it.id)}" aria-label="Play">${playLabel(it, 20)}</button>
+      <a class="pin-tx" href="${href}"><b>${esc(it.title)}</b><span>${dateTag(it.recordedOn)}${it.duration ? ` · ${fmtLen(it.duration)}` : ''}</span></a>
+    </div>
+    <canvas class="wave slim" data-wave="${esc(it.id)}" aria-hidden="true"></canvas>
+    ${e.note ? `<p class="pin-note">${esc(e.note.replace(/\s+/g, ' ').trim())}</p>` : ''}
+  </section>`;
+}
+
+// ---------- the news feed: posts the band writes in the Vault ----------
+// The Vault's preview, before anything is posted, shows one sample so the design can be judged.
+function newsList() {
+  if (news.length || !preview) return news;
+  return [{ id: 'sample-post', sample: true, at: Date.now() - 36e5, photos: [], itemId: items[1]?.id || '', text: 'Posts the band writes in the Vault (under News feed) show here, newest first. They can have photos and a recording, and can wait for a set time.' }];
+}
+function when(at) {
+  const d = Date.now() - at;
+  if (d < 6e4) return 'Just now';
+  if (d < 36e5) return `${Math.floor(d / 6e4)} min ago`;
+  if (d < 864e5) return `${Math.floor(d / 36e5)} h ago`;
+  const day = new Date(at);
+  const ymd = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  return dateTag(ymd, day.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+// Plain text with paragraphs, and web addresses turned into links (the text is escaped first).
+function postText(t) {
+  return paras(t).replace(/https?:\/\/[^\s<]+/g, u => {
+    const tail = u.match(/[.,!?;:)]+$/)?.[0] || '';
+    const href = tail ? u.slice(0, -tail.length) : u;
+    return `<a href="${href}" target="_blank" rel="noopener nofollow">${href}</a>${tail}`;
+  });
+}
+function postCard(p) {
+  const it = p.itemId && itemById(p.itemId);
+  const t = theme.brand;
+  const photos = p.photos || [];
+  return `<article class="card post">
+    <header class="post-head">
+      <span class="post-av">${t.logo ? `<img src="/fan-media/logo/${esc(t.logo)}" alt="">` : '<span class="mark" aria-hidden="true"></span>'}</span>
+      <span class="post-by"><b>${esc(t.name)}</b><time>${when(p.at)}</time></span>
+      ${p.sample ? '<span class="badge sample">Sample</span>' : ''}
+    </header>
+    ${p.text ? `<div class="post-text">${postText(p.text)}</div>` : ''}
+    ${photos.length ? `<div class="post-photos n${Math.min(photos.length, 4)}">${photos.slice(0, 4).map((ph, i) => `<button class="ph" data-photo="${esc(ph)}" aria-label="Show the photo bigger"><img src="${imgSrc(ph)}" alt="" loading="lazy">${i === 3 && photos.length > 4 ? `<span class="ph-more">+${photos.length - 4}</span>` : ''}</button>`).join('')}</div>` : ''}
+    ${it ? embed(it) : ''}
+  </article>`;
+}
+
 function home() {
-  if (!items.length) return `<div class="hero"><h1>${esc(theme.brand.name)}</h1><p>${esc(theme.brand.tagline)}</p></div><div class="card empty"><h2>New jams coming soon</h2><p>The band is filling the archive.</p></div>`;
+  if (!items.length && !newsList().length) return `<div class="hero"><h1>${esc(theme.brand.name)}</h1><p>${esc(theme.brand.tagline)}</p></div><div class="card empty"><h2>New jams coming soon</h2><p>The band is filling the archive.</p></div>`;
   return `<div class="hero"><h1>${esc(theme.brand.name)}</h1><p>${esc(theme.brand.tagline)}</p></div>
-    <div class="stack">${theme.layout.sections.filter(s => s.on).map(s => SECTIONS[s.id]()).join('')}</div>`;
+    <div class="stack">${homeSections().map(s => SECTIONS[s.id]?.() || '').join('')}</div>`;
+}
+// The Jam of the Week is pinned to the top; the rest follow the design's order.
+function homeSections() {
+  const on = theme.layout.sections.filter(s => s.on);
+  return [...on.filter(s => s.id === 'jotw'), ...on.filter(s => s.id !== 'jotw')];
 }
 
 function jams() {
@@ -437,7 +498,7 @@ function render() {
   $('#screen').innerHTML = body;
   drawWaves();
 }
-const drawWaves = () => document.querySelectorAll('[data-wave]').forEach(c => drawWave(c, items.find(i => i.id === c.dataset.wave) || featured(), nowItem?.id === c.dataset.wave ? audio.currentTime / (nowItem.duration || 1) : 0));
+const drawWaves = () => document.querySelectorAll('[data-wave]').forEach(c => drawWave(c, items.find(i => i.id === c.dataset.wave) || featured(), nowItem?.id === c.dataset.wave ? audio.currentTime / (nowItem.duration || 1) : null));
 
 // Play and pause change the buttons in place. Redrawing the screen would stop a video someone is watching.
 function showPlaying() {
@@ -502,6 +563,12 @@ document.addEventListener('click', e => {
   if (jump) document.getElementById(`sec-${jump.dataset.jump}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   const ph = e.target.closest('[data-photo]');
   if (ph) showPhoto(ph.dataset.photo);
+  if (e.target.closest('#moreNews')) {
+    const feed = $('#feed'), list = newsList();
+    const shown = feed.children.length;
+    feed.insertAdjacentHTML('beforeend', list.slice(shown, shown + NEWS_PAGE).map(postCard).join(''));
+    if (feed.children.length >= list.length) e.target.closest('#moreNews').remove();
+  }
   if (e.target.closest('.lightbox')) e.target.closest('.lightbox').remove();
 });
 
@@ -520,7 +587,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.que
 async function load() {
   const get = url => fetch(url).then(r => (r.ok ? r.json() : null)).catch(() => null);
   // The Vault's preview shows the Band pages draft (only to someone signed in to the Vault).
-  const [feed, band, dsc] = await Promise.all([get('/api/fan/feed'), get(`/api/fan/band${preview ? '?draft=1' : ''}`), get('/api/fan/discover')]);
+  const [feed, band, dsc, nws] = await Promise.all([get('/api/fan/feed'), get(`/api/fan/band${preview ? '?draft=1' : ''}`), get('/api/fan/discover'), get('/api/fan/news')]);
+  news = Array.isArray(nws?.posts) ? nws.posts : [];
   items = feed?.items || [];
   bandSections = band?.sections || [];
   if (dsc?.jotw) disc = dsc;

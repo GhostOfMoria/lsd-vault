@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { readWavInfo, wavPeaks, wavCut, encodePeaks, absPath, relPath } from './media.js';
+import { readWavInfo, wavPeaks, wavCut, encodeWave, summarizePeaks, WAVE_POINTS, absPath, relPath } from './media.js';
 import { extOf } from './util.js';
 
 const LOSSLESS = new Set(['.wav', '.wave', '.flac', '.aif', '.aiff']);
@@ -62,37 +62,53 @@ export function createJobs({ db, P, config }) {
   const ffmpeg = args => runTool(tools.ffmpeg.cmd, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args]);
   const ffprobe = src => runTool(tools.ffprobe.cmd, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', src], true).then(JSON.parse);
 
-  function ffmpegPeaks(src, buckets = 200) {
+  // The same { peak, rms } as wavPeaks, for any file ffmpeg can read (40 values a second, then WAVE_POINTS).
+  function ffmpegPeaks(src, buckets = WAVE_POINTS) {
     return new Promise((resolve, reject) => {
-      const rate = 1000, per = 250; // four values a second
+      const rate = 4000, per = 100;
       const p = spawn(tools.ffmpeg.cmd, ['-v', 'error', '-nostdin', '-i', src, '-vn', '-ac', '1', '-ar', String(rate), '-f', 's16le', '-acodec', 'pcm_s16le', 'pipe:1'], { windowsHide: true });
-      const vals = [];
-      let cur = 0, count = 0, carry = null;
+      const peaks = [], squares = [];
+      let cur = 0, sq = 0, count = 0, carry = null;
       p.stdout.on('data', chunk => {
         if (carry) { chunk = Buffer.concat([carry, chunk]); carry = null; }
         const n = chunk.length >> 1;
         for (let i = 0; i < n; i++) {
           const v = Math.abs(chunk.readInt16LE(i * 2)) / 32768;
           if (v > cur) cur = v;
-          if (++count === per) { vals.push(cur); cur = 0; count = 0; }
+          sq += v * v;
+          if (++count === per) { peaks.push(cur); squares.push(sq / per); cur = 0; sq = 0; count = 0; }
         }
         if (chunk.length & 1) carry = chunk.subarray(chunk.length - 1);
       });
       p.stderr.resume();
       p.on('error', reject);
       p.on('close', () => {
-        if (count) vals.push(cur);
-        if (!vals.length) return resolve(null);
-        const out = new Float32Array(buckets);
+        if (count) { peaks.push(cur); squares.push(sq / count); }
+        if (!peaks.length) return resolve(null);
+        const peak = new Float32Array(buckets), rms = new Float32Array(buckets);
         for (let b = 0; b < buckets; b++) {
-          const a = Math.floor((b * vals.length) / buckets), z = Math.max(a + 1, Math.floor(((b + 1) * vals.length) / buckets));
-          let m = 0;
-          for (let i = a; i < z && i < vals.length; i++) if (vals[i] > m) m = vals[i];
-          out[b] = m;
+          const a = Math.floor((b * peaks.length) / buckets), z = Math.max(a + 1, Math.floor(((b + 1) * peaks.length) / buckets));
+          let m = 0, s = 0, k = 0;
+          for (let i = a; i < z && i < peaks.length; i++) { if (peaks[i] > m) m = peaks[i]; s += squares[i]; k++; }
+          peak[b] = m;
+          rms[b] = k ? Math.sqrt(s / k) : 0;
         }
-        resolve(encodePeaks(out));
+        resolve({ peak, rms });
       });
     });
+  }
+
+  // Draws the waveform: the detailed one goes to wave.bin, the 200-value summary to item.peaks.
+  // Returns false when this file can't be read without ffmpeg.
+  async function drawWaveform(item, src, wav) {
+    const w = wav?.supported ? await wavPeaks(src, wav) : tools.ffmpeg ? await ffmpegPeaks(src) : null;
+    if (!w) return false;
+    if (!getItem(item.id)) return true; // deleted meanwhile
+    await fsp.mkdir(derivedDir(item.id), { recursive: true });
+    await fsp.writeFile(path.join(derivedDir(item.id), 'wave.bin'), encodeWave(w.peak, w.rms));
+    item.peaks = summarizePeaks(w.peak);
+    item.waveAt = Date.now();
+    return true;
   }
 
   // ---------- jobs ----------
@@ -115,8 +131,7 @@ export function createJobs({ db, P, config }) {
     if (vs) item.video = { width: vs.width, height: vs.height, codec: vs.codec_name };
 
     setStatus(item, 'processing', 'Drawing the waveform…');
-    if (wav?.supported) item.peaks = await wavPeaks(src, wav).catch(() => null);
-    else if (tools.ffmpeg) item.peaks = await ffmpegPeaks(src).catch(() => null);
+    await drawWaveform(item, src, wav).catch(e => console.error(`[jobs] waveform failed for ${id}: ${e.message}`));
 
     await fsp.mkdir(derivedDir(id), { recursive: true });
     for (const k of ['listen', 'hifi', 'poster']) {
@@ -255,26 +270,46 @@ export function createJobs({ db, P, config }) {
     await processItem(id);
   }
 
-  const handlers = { process: processItem, clip: makeClip, preview: makePreview };
+  // A detailed waveform for a recording processed before the Vault drew them (background work).
+  async function redrawWave(id) {
+    const item = getItem(id);
+    if (!item || item.status !== 'ready' || item.waveAt) return;
+    const src = abs(item.files.original.path);
+    const ext = extOf(src);
+    const wav = ext === '.wav' || ext === '.wave' ? await readWavInfo(src).catch(() => null) : null;
+    // -1: tried, and this file can't be read (missing, or needs ffmpeg). Processing it again retries.
+    let ok = false;
+    try { ok = fs.existsSync(src) && await drawWaveform(item, src, wav); } catch (e) { console.error(`[jobs] waveform for ${id}: ${e.message}`); }
+    const it = getItem(id);
+    if (!it) return;
+    if (!ok) it.waveAt = -1;
+    db.save();
+  }
+
+  const handlers = { process: processItem, clip: makeClip, preview: makePreview, wave: redrawWave };
+  // Waveforms for older recordings are background work: they wait for everything else, they don't
+  // mark the recording as busy, and they don't hold up an update (whatever is left runs after the restart).
+  const BACKGROUND = new Set(['wave']);
 
   function enqueue(type, itemId) {
     if (queue.some(j => j.type === type && j.itemId === itemId)) return;
     queue.push({ type, itemId });
     const it = getItem(itemId);
-    if (it && type !== 'preview' && it.status !== 'processing') setStatus(it, 'queued', 'Waiting its turn…');
+    if (it && type !== 'preview' && !BACKGROUND.has(type) && it.status !== 'processing') setStatus(it, 'queued', 'Waiting its turn…');
     pump();
   }
 
   async function pump() {
     if (running) return;
-    const job = queue.shift();
+    const first = queue.findIndex(j => !BACKGROUND.has(j.type));
+    const job = queue.splice(first >= 0 ? first : 0, 1)[0];
     if (!job) return;
     running = job;
     try {
       await handlers[job.type](job.itemId);
     } catch (e) {
       const it = getItem(job.itemId);
-      if (it && job.type !== 'preview') setStatus(it, 'error', e.message.slice(0, 300));
+      if (it && job.type !== 'preview' && !BACKGROUND.has(job.type)) setStatus(it, 'error', e.message.slice(0, 300));
       console.error(`[jobs] ${job.type} ${job.itemId}: ${e.message}`);
     } finally {
       running = null;
@@ -289,14 +324,19 @@ export function createJobs({ db, P, config }) {
         enqueue(it.category === 'clip' && it.clip && !it.files.original.size ? 'clip' : 'process', it.id);
       }
     }
+    // Older recordings get their detailed waveform, newest first, a few seconds each.
+    const older = db.data.items.filter(it => it.status === 'ready' && !it.waveAt).sort((a, z) => z.createdAt - a.createdAt);
+    for (const it of older) enqueue('wave', it.id);
+    if (older.length) console.log(`[jobs] Drawing detailed waveforms for ${older.length} older recording(s) in the background.`);
   }
 
+  const foreground = j => !BACKGROUND.has(j.type);
   return {
     tools,
     detect,
     start,
     enqueue,
-    isBusy: id => running?.itemId === id || queue.some(j => j.itemId === id),
-    status: () => ({ running: running ? { type: running.type, itemId: running.itemId } : null, waiting: queue.length })
+    isBusy: id => (running && foreground(running) && running.itemId === id) || queue.some(j => foreground(j) && j.itemId === id),
+    status: () => ({ running: running && foreground(running) ? { type: running.type, itemId: running.itemId } : null, waiting: queue.filter(foreground).length, background: queue.length - queue.filter(foreground).length + (running && !foreground(running) ? 1 : 0) })
   };
 }
