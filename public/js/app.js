@@ -16,11 +16,12 @@ import TasksView from './views/tasks.js';
 import NotesView from './views/notes.js';
 import NewsView from './views/news.js';
 import SongsView from './views/songs.js';
+import GalleryView from './views/gallery.js';
 import { shareDialog } from './share.js';
 
 const app = document.getElementById('app');
-const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, songs: SongsView, notes: NotesView, news: NewsView, settings: SettingsView };
-const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', songs: 'Songs', notes: 'Band notes', news: 'News feed', settings: 'Settings' };
+const VIEWS = { home: HomeView, library: LibraryView, item: ItemView, upload: UploadView, publish: PublishView, design: DesignView, band: BandView, discover: DiscoverView, tasks: TasksView, songs: SongsView, gallery: GalleryView, notes: NotesView, news: NewsView, settings: SettingsView };
+const TITLES = { home: 'Home', library: 'Library', item: 'Library', upload: 'Upload', publish: 'Publishing', design: 'App design', band: 'Band pages', discover: 'Discover', tasks: 'Tasks', songs: 'Songs', gallery: 'Gallery', notes: 'Band notes', news: 'News feed', settings: 'Settings' };
 let current = null;
 
 document.addEventListener('vault:toast', e => toast(e.detail.msg, e.detail.kind));
@@ -106,6 +107,10 @@ function renderShell() {
       <nav class="nav" aria-label="Vault">
         <a href="#/home" data-nav="home">${icon('home')}<span>Home</span><span class="badge" id="navNew" hidden title="New notifications"></span></a>
         <a href="#/library" data-nav="library">${icon('library')}<span>Library</span><span class="count" id="navCount"></span></a>
+        <a href="#/songs" data-nav="songs">${icon('song')}<span>Songs</span></a>
+        <a href="#/tasks" data-nav="tasks">${icon('tasks')}<span>Tasks</span><span class="badge soft" id="navTasks" hidden title="Your open tasks"></span></a>
+        <a href="#/notes" data-nav="notes">${icon('note')}<span>Band notes</span></a>
+        <a href="#/gallery" data-nav="gallery">${icon('photos')}<span>Gallery</span></a>
         <a href="#/upload" data-nav="upload">${icon('upload')}<span>Upload</span><span class="badge" id="navUp" hidden></span></a>
         <a href="#/publish" data-nav="publish">${icon('send')}<span>Publishing</span><span class="count" id="navPosts"></span></a>
         <div class="nav-label">Fan app</div>
@@ -114,10 +119,7 @@ function renderShell() {
         <a href="#/band" data-nav="band">${icon('people')}<span>Band pages</span></a>
         <a href="#/discover" data-nav="discover">${icon('compass')}<span>Discover</span></a>
         <a href="/fan/" ${standalone ? '' : raw('target="_blank" rel="noopener"')}>${icon('external')}<span>Open fan app</span></a>
-        <div class="nav-label">Band</div>
-        <a href="#/songs" data-nav="songs">${icon('song')}<span>Songs</span></a>
-        <a href="#/tasks" data-nav="tasks">${icon('tasks')}<span>Tasks</span><span class="badge soft" id="navTasks" hidden title="Your open tasks"></span></a>
-        <a href="#/notes" data-nav="notes">${icon('note')}<span>Band notes</span></a>
+        <div class="nav-label">Vault</div>
         <a href="#/settings" data-nav="settings">${icon('settings')}<span>Settings</span></a>
       </nav>
       <div class="side-foot">
@@ -178,7 +180,9 @@ function bindGlobalDrop() {
   const overlay = $('#dropOverlay');
   let depth = 0;
   const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
-  window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; depth++; overlay.hidden = false; });
+  // A part of a screen marked data-own-drop takes its own drops (the Gallery, a song's photos).
+  const own = e => !!e.target.closest?.('[data-own-drop]');
+  window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; depth++; overlay.hidden = own(e); });
   window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) overlay.hidden = true; });
   window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener('drop', async e => {
@@ -186,7 +190,7 @@ function bindGlobalDrop() {
     e.preventDefault();
     depth = 0;
     overlay.hidden = true;
-    if (e.defaultPrevented && e.target.closest?.('.dropzone, .logo-drop')) return;
+    if (e.defaultPrevented && e.target.closest?.('.dropzone, .logo-drop, [data-own-drop]')) return;
     const entries = await entriesFromDrop(e.dataTransfer);
     // Dropped on a folder in the Library: the files go into that folder.
     if (!location.hash.startsWith('#/upload')) {

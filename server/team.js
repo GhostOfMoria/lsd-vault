@@ -181,6 +181,8 @@ export function registerTeam({ route, db, getItem, getSong, userName, activity }
       openTasks: d.tasks.filter(t => !t.done && t.assignees.includes(user.id)).length,
       tasksAt: d.tasksAt,
       songsAt: d.songsAt || 0,
+      photosAt: d.photosAt || 0,
+      photoCount: (d.photos || []).length,
       activityAt: d.activity[0]?.at || 0
     };
   }

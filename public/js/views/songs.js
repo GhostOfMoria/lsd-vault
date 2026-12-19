@@ -1,5 +1,6 @@
 // Songs: what the band is writing. #/songs lists them by stage; #/songs/<id> is one song's page,
-// with its stage, tempo (and a tap-tempo button), key, time signature, doc link, recordings, tasks and notes.
+// with its stage, tempo (and a tap-tempo button), key, time signature, doc link, recordings, photos
+// from the gallery (the first is the cover), tasks and notes.
 // #/songs/<id>?n=<note id> highlights one note (notifications and Band notes link here).
 import { html, icon, $, $$, toast, go, timeAgo, fmtDate, fmtTime, initials, idColor, confirmDialog, promptDialog, debounce } from '../ui.js';
 import { store } from '../store.js';
@@ -7,6 +8,7 @@ import { player } from '../player.js';
 import { pickRecording } from '../pickers.js';
 import { tasks, loadTasks, groups, taskRow, taskClick, taskDialog } from '../tasks.js';
 import { STAGES, stageOf, songs, songById, loadSongs, songCall, bpmText, factsOf, sortSongs } from '../songs.js';
+import { photoById, loadPhotos, thumbUrl, pickPhotos, photoViewer, uploadPhotos, uploadLine, uploadLineHtml } from '../photos.js';
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const KEYS = ['C', 'C♯', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -56,6 +58,9 @@ async function addSong() {
   if (s) go(`#/songs/${s.id}`);
 }
 
+// A song's cover: its first photo still in the gallery.
+const coverOf = s => s.photoIds.map(photoById).find(Boolean) || null;
+
 // ---------- #/songs ----------
 function SongList(root) {
   let ready = false, q = '', showShelved = false, drawn = '';
@@ -70,14 +75,16 @@ function SongList(root) {
 
   const openTasks = id => tasks.list.filter(t => !t.done && t.songId === id).length;
   function card(s) {
-    const st = stageOf(s.stage), facts = factsOf(s), n = openTasks(s.id);
-    return html`<a class="scard" href="#/songs/${s.id}" data-c="${st.c}">
+    const st = stageOf(s.stage), facts = factsOf(s), n = openTasks(s.id), cover = coverOf(s);
+    return html`<a class="scard ${cover ? 'has-cover' : ''}" href="#/songs/${s.id}" data-c="${st.c}">
+      ${cover ? html`<img class="sc-cover" src="${thumbUrl(cover)}" alt="" loading="lazy" decoding="async">` : ''}
       <b class="sc-t">${s.title}</b>
       <span class="sc-facts ${facts.length ? '' : 'faint'}">${facts.length ? facts.join(' · ') : 'No tempo or key yet'}</span>
       <span class="sc-meta">
         <span title="Open tasks" class="${n ? 'on' : ''}">${icon('tasks', 14)}${n}</span>
         <span title="Notes">${icon('note', 14)}${s.notes.length}</span>
         <span title="Recordings">${icon('wave', 14)}${s.itemIds.length}</span>
+        ${s.photoIds.length ? html`<span title="Photos">${icon('image', 14)}${s.photoIds.length}</span>` : ''}
         ${s.docUrl ? html`<span title="Has a doc" class="on">${icon('doc', 14)}Doc</span>` : ''}
       </span>
       <span class="sc-up">Changed ${timeAgo(s.updatedAt)}${s.updatedByName ? ` by ${s.updatedBy === store.me.id ? 'you' : s.updatedByName}` : ''}</span>
@@ -114,11 +121,11 @@ function SongList(root) {
   });
   root.addEventListener('input', e => { if (e.target.id === 'sq') { q = e.target.value.trim(); render(); } });
 
-  Promise.all([loadSongs(), loadTasks().catch(() => {})]).then(() => { ready = true; render(); })
+  Promise.all([loadSongs(), loadTasks().catch(() => {}), loadPhotos().catch(() => {})]).then(() => { ready = true; render(); })
     .catch(err => { $('#slist', root).innerHTML = html`<p class="err-text">${err.message}</p>`.s; });
   const unsub = store.subscribe(what => {
-    if (what === 'songs' || what === 'tasks') render();
-    if (what === 'items' && ready) { loadSongs({ ifChanged: true }).catch(() => {}); loadTasks({ ifChanged: true }).catch(() => {}); }
+    if (what === 'songs' || what === 'tasks' || what === 'photos') render();
+    if (what === 'items' && ready) { loadSongs({ ifChanged: true }).catch(() => {}); loadTasks({ ifChanged: true }).catch(() => {}); loadPhotos({ ifChanged: true }).catch(() => {}); }
   });
   return { destroy() { unsub(); } };
 }
@@ -175,6 +182,11 @@ function SongPage(root, route) {
           <div class="card-top"><h2 id="sr-h" class="card-h">Recordings <span class="hcount" id="srCount">0</span></h2><button type="button" class="btn sm" id="srAdd">${icon('plus', 14)} Link one</button></div>
           <div id="srList"></div>
         </section>
+        <section class="card song-photos" aria-labelledby="sp-h" data-own-drop>
+          <div class="card-top"><h2 id="sp-h" class="card-h">Photos <span class="hcount" id="spCount">0</span></h2><button type="button" class="btn sm" id="spAdd">${icon('plus', 14)} Add photos</button></div>
+          ${uploadLineHtml('spUp')}
+          <div id="spList"></div>
+        </section>
         <section class="card song-notes" aria-labelledby="sn-h">
           <h2 id="sn-h" class="card-h">Notes <span class="hcount" id="snCount">0</span></h2>
           <div class="sn-comp">
@@ -193,7 +205,7 @@ function SongPage(root, route) {
     const s = song(), st = stageOf(s.stage), facts = factsOf(s);
     root.querySelector('.song-page').dataset.c = st.c;
     put('#shead', html`<div class="sh-main">
-        <span class="sh-ic" aria-hidden="true">${icon('song', 26)}</span>
+        ${coverOf(s) ? html`<button type="button" class="sh-cover" data-photo="${coverOf(s).id}" aria-label="See the song’s cover"><img src="${thumbUrl(coverOf(s))}" alt=""></button>` : html`<span class="sh-ic" aria-hidden="true">${icon('song', 26)}</span>`}
         <div><h1>${s.title} <button type="button" class="icon-btn sh-edit" id="sRename" aria-label="Rename the song" title="Rename">${icon('edit', 16)}</button></h1>
         <p class="sh-sub">${facts.length ? html`<b>${facts.join(' · ')}</b> · ` : ''}Started by ${s.createdBy === store.me.id ? 'you' : s.createdByName} ${timeAgo(s.createdAt)}</p></div>
       </div>
@@ -251,6 +263,18 @@ function SongPage(root, route) {
     }
   }
 
+  function renderPhotos() {
+    const list = song().photoIds.map(photoById).filter(Boolean);
+    $('#spCount', root).textContent = list.length;
+    put('#spList', list.length ? html`<div class="sphotos">${list.map((p, i) => html`<div class="sphoto">
+        <button type="button" class="sphoto-img" data-photo="${p.id}" aria-label="${p.caption || 'See this photo'}" title="${p.caption || ''}"><img src="${thumbUrl(p)}" alt="${p.caption || 'Photo'}" loading="lazy" decoding="async"></button>
+        ${i === 0 ? html`<span class="sphoto-cover">Cover</span>` : ''}
+        <button type="button" class="icon-btn sphoto-x" data-unphoto="${p.id}" aria-label="Take this photo off the song" title="Take it off this song">${icon('x', 14)}</button>
+      </div>`)}</div>
+      ${list.length > 1 ? html`<p class="faint small sp-hint">The first photo is the song’s cover. Open another one to make it the cover.</p>` : ''}`.s
+      : html`<p class="faint small">Put photos from the gallery on this song: the band playing it, a flyer, a lyric sheet. The first one becomes its cover.</p>`.s);
+  }
+
   function renderNotes() {
     const s = song();
     $('#snCount', root).textContent = s.notes.length;
@@ -280,7 +304,7 @@ function SongPage(root, route) {
       $('#sbody', root).innerHTML = html`<div class="empty"><h2>Not found</h2><p>This song isn’t in the Vault any more. Someone may have removed it.</p><a class="btn" href="#/songs">See all songs</a></div>`.s;
       return;
     }
-    renderHead(); fillFields(); renderTasks(); renderRecs(); renderNotes();
+    renderHead(); fillFields(); renderTasks(); renderRecs(); renderPhotos(); renderNotes();
   }
 
   // ---------- saving the details as you type ----------
@@ -414,6 +438,15 @@ function SongPage(root, route) {
       if (pick) patch({ itemIds: [...song().itemIds, pick] }).catch(x => toast(x.message, 'err'));
       return;
     }
+    if (e.target.closest('#spAdd')) {
+      const pick = await pickPhotos({ title: 'Add photos', body: `Tick photos from the gallery for “${song().title}”, or upload new ones.`, exclude: new Set(song().photoIds), songId: id });
+      if (pick?.length) patch({ photoIds: [...song().photoIds, ...pick] }).catch(x => toast(x.message, 'err'));
+      return;
+    }
+    const ph = e.target.closest('[data-photo]');
+    if (ph) return photoViewer(ph.dataset.photo, { ids: () => song()?.photoIds || [], songId: id });
+    const unp = e.target.closest('[data-unphoto]');
+    if (unp) return patch({ photoIds: song().photoIds.filter(x => x !== unp.dataset.unphoto) }).catch(x => toast(x.message, 'err'));
     const un = e.target.closest('[data-unlink]');
     if (un) return patch({ itemIds: song().itemIds.filter(x => x !== un.dataset.unlink) }).catch(x => toast(x.message, 'err'));
     const pl = e.target.closest('[data-play]');
@@ -451,7 +484,19 @@ function SongPage(root, route) {
     }
   });
 
-  Promise.all([loadSongs(), loadTasks().catch(() => {})]).then(() => {
+  // On a computer, photos dropped on the Photos card go into the gallery and onto this song.
+  const dropCard = e => (song() && [...(e.dataTransfer?.types || [])].includes('Files') ? e.target.closest?.('.song-photos') : null);
+  root.addEventListener('dragover', e => { const c = dropCard(e); if (c) { e.preventDefault(); c.classList.add('dropping'); } });
+  root.addEventListener('dragleave', e => { const c = e.target.closest?.('.song-photos'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('dropping'); });
+  root.addEventListener('drop', e => {
+    const c = dropCard(e);
+    if (!c) return;
+    e.preventDefault();
+    c.classList.remove('dropping');
+    uploadPhotos([...e.dataTransfer.files], { songId: id, progress: uploadLine($('#spUp', root)) });
+  });
+
+  Promise.all([loadSongs(), loadTasks().catch(() => {}), loadPhotos().catch(() => {})]).then(() => {
     ready = true;
     if (song()) layout();
     renderAll();
@@ -461,9 +506,11 @@ function SongPage(root, route) {
     if (!ready || gone) return;
     if (what === 'songs') renderAll();
     if (what === 'tasks' && song()) renderTasks();
+    if (what === 'photos' && song()) { renderHead(); renderPhotos(); }
     if (what === 'items') {
       loadSongs({ ifChanged: true }).catch(() => {});
       loadTasks({ ifChanged: true }).catch(() => {});
+      loadPhotos({ ifChanged: true }).catch(() => {});
       if (song()) renderRecs();
     }
   });

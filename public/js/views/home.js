@@ -22,8 +22,9 @@ function greeting(name) {
   return `${h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}${first ? `, ${first}` : ''}`;
 }
 
-// Where a notification leads: the note itself, the task, or the recording.
+// Where a notification leads: the note itself, the task, the photo, or the recording.
 function linkOf(a) {
+  if (a.photos && !a.songId) return `#/gallery?p=${a.photos.slice(-20).reverse().map(encodeURIComponent).join(",")}`;
   if (a.songId) return `#/songs/${encodeURIComponent(a.songId)}${a.songNoteId ? `?n=${encodeURIComponent(a.songNoteId)}` : ''}`;
   if (a.newsId) return `#/news?p=${encodeURIComponent(a.newsId)}`;
   if (a.taskId) return `#/tasks?t=${encodeURIComponent(a.taskId)}`;
@@ -176,9 +177,10 @@ export default function HomeView(root) {
       <span class="tile-t">${title}</span><span class="tile-s">${status}</span></a>`;
     put('tiles', html`
       ${tile('#/library', 3, 'library', 'Library', `${plural(items.length, 'recording')}${fresh ? ` · ${fresh} new this week` : ''}`)}
-      ${tile('#/tasks', 1, 'tasks', 'Tasks', !g ? 'Loading…' : g.mine.length || g.free.length ? [g.mine.length ? `${g.mine.length} for you` : '', g.free.length ? `${g.free.length} up for grabs` : ''].filter(Boolean).join(' · ') : 'Nothing open', { warn: !!g?.mine.some(isLate), badge: g?.mine.length || '' })}
       ${tile('#/songs', 5, 'song', 'Songs', songsStatus())}
+      ${tile('#/tasks', 1, 'tasks', 'Tasks', !g ? 'Loading…' : g.mine.length || g.free.length ? [g.mine.length ? `${g.mine.length} for you` : '', g.free.length ? `${g.free.length} up for grabs` : ''].filter(Boolean).join(' · ') : 'Nothing open', { warn: !!g?.mine.some(isLate), badge: g?.mine.length || '' })}
       ${tile('#/notes', 7, 'note', 'Band notes', notes.length ? `${plural(notes.length, 'note')}${notesWeek ? ` · ${notesWeek} this week` : ''}` : 'Notes on recordings')}
+      ${tile('#/gallery', 6, 'photos', 'Gallery', store.mine.photoCount ? plural(store.mine.photoCount, 'photo') : 'The band’s photos')}
       ${tile('#/discover', 4, 'compass', 'Discover', !fan ? 'Loading…' : !next ? 'Pick next week’s jam' : live && store.byId(live.itemId) ? `Jam of the Week: ${store.byId(live.itemId).title}` : 'Jam of the Week and top picks', { warn: !!fan && !next })}
       ${tile('#/news', 2, 'news', 'News feed', !newsInfo ? 'Loading…' : newsStatus(newsInfo))}
       ${tile('#/publish', 0, 'send', 'Publishing', toPost ? `${plural(toPost, 'post')} to finish` : 'Clips for socials')}
@@ -226,7 +228,7 @@ export default function HomeView(root) {
       }
       const href = linkOf(a);
       const inner = html`${face(a.by, a.byName || 'Vault')}<span class="ntx"><span class="nt">${a.text}</span>
-        <span class="ns">${a.for?.includes(store.me.id) ? html`<span class="foryou">For you</span>` : ''}${a.momentId || a.note ? html`<span class="nkind">${icon('note', 12)} Note</span>` : a.taskId ? html`<span class="nkind">${icon('tasks', 12)} Task</span>` : a.songId ? html`<span class="nkind">${icon('song', 12)} ${a.songNoteId ? 'Song note' : 'Song'}</span>` : ''}<time>${timeAgo(a.at)}</time></span></span>${isNew ? html`<span class="ndot" title="New"></span>` : ''}`;
+        <span class="ns">${a.for?.includes(store.me.id) ? html`<span class="foryou">For you</span>` : ''}${a.momentId || a.note ? html`<span class="nkind">${icon('note', 12)} Note</span>` : a.taskId ? html`<span class="nkind">${icon('tasks', 12)} Task</span>` : a.photos ? html`<span class="nkind">${icon('image', 12)} ${a.photos.length > 1 ? 'Photos' : 'Photo'}</span>` : a.songId ? html`<span class="nkind">${icon('song', 12)} ${a.songNoteId ? 'Song note' : 'Song'}</span>` : ''}<time>${timeAgo(a.at)}</time></span></span>${isNew ? html`<span class="ndot" title="New"></span>` : ''}`;
       return href ? html`<a class="nrow ${isNew ? 'new' : ''}" href="${href}">${inner}</a>` : html`<div class="nrow ${isNew ? 'new' : ''}">${inner}</div>`;
     };
     put('notify', html`${head('notify', 'bell', 'Notifications', { count: fresh ? `${fresh} new` : '', sub: 'What the rest of the band did, and what they sent you.' })}

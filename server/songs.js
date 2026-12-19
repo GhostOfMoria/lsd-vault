@@ -1,8 +1,10 @@
 // Songs: the compositions the band is working on. Each one keeps its stage, tempo, key, time
-// signature, a link to its doc, the recordings of it, the band's notes on it, and (in team.js) its tasks.
+// signature, a link to its doc, the recordings of it, its photos from the gallery, the band's notes
+// on it, and (in team.js) its tasks.
 //
 // db.data.songs = [{ id, title, stage, bpm, key, meter, docUrl, itemIds: [recording ids],
-//   notes: [{ id, text, by, at, editedAt }], createdBy, createdAt, updatedAt, updatedBy }]
+//   photoIds: [gallery photo ids, the first is the cover], notes: [{ id, text, by, at, editedAt }],
+//   createdBy, createdAt, updatedAt, updatedBy }]
 // db.data.songsAt: when anything about songs last changed (the Songs screens reload when it moves).
 import { sendJSON, readJSON, fail, newId } from './util.js';
 
@@ -10,6 +12,7 @@ export const STAGES = { idea: 'Idea', writing: 'Writing', arranging: 'Arranging'
 const MAX_SONGS = 500;
 const MAX_NOTES = 500;      // notes on one song
 const MAX_ITEMS = 30;       // recordings linked to one song
+const MAX_PHOTOS = 60;      // gallery photos on one song
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const line = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -25,10 +28,12 @@ function cleanUrl(v) {
   return u.href;
 }
 
-export function registerSongs({ route, db, getItem, userName, activity }) {
+// getPhoto comes from gallery.js, which is set up after this.
+export function registerSongs({ route, db, getItem, getPhoto, userName, activity }) {
   const d = db.data;
   d.songs ||= [];
   d.songsAt ||= 0;
+  for (const s of d.songs) s.photoIds ||= [];
 
   const getSong = id => d.songs.find(s => s.id === id);
   const needSong = id => getSong(id) || fail(404, 'That song is gone. Someone may have removed it.');
@@ -36,6 +41,7 @@ export function registerSongs({ route, db, getItem, userName, activity }) {
   const songOut = s => ({
     ...s,
     itemIds: s.itemIds.filter(id => getItem(id)),
+    photoIds: s.photoIds.filter(id => getPhoto(id)),
     notes: s.notes.map(n => ({ ...n, byName: userName(n.by) })),
     createdByName: userName(s.createdBy),
     updatedByName: s.updatedBy ? userName(s.updatedBy) : null
@@ -76,6 +82,13 @@ export function registerSongs({ route, db, getItem, userName, activity }) {
       if (ids.some(id => !getItem(id))) fail(400, 'One of those recordings isn’t in the Vault any more.');
       s.itemIds = ids.slice(0, MAX_ITEMS);
     }
+    if ('photoIds' in b) {
+      if (!Array.isArray(b.photoIds)) fail(400, 'Pick photos from the gallery.');
+      const ids = [...new Set(b.photoIds.map(String))];
+      if (ids.some(id => !getPhoto(id))) fail(400, 'One of those photos isn’t in the gallery any more.');
+      if (ids.length > MAX_PHOTOS) fail(400, `A song keeps up to ${MAX_PHOTOS} photos.`);
+      s.photoIds = ids;
+    }
     return s;
   }
 
@@ -86,7 +99,7 @@ export function registerSongs({ route, db, getItem, userName, activity }) {
     if (!('title' in b)) fail(400, 'Give the song a name. A working title is fine.');
     if (d.songs.length >= MAX_SONGS) fail(400, `The Vault keeps up to ${MAX_SONGS} songs. Remove some old ones first.`);
     const now = Date.now();
-    const s = clean({ stage: 'idea', ...b }, { id: newId(8), title: '', stage: 'idea', bpm: null, key: '', meter: '', docUrl: '', itemIds: [], notes: [], createdBy: user.id, createdAt: now, updatedAt: now, updatedBy: user.id });
+    const s = clean({ stage: 'idea', ...b }, { id: newId(8), title: '', stage: 'idea', bpm: null, key: '', meter: '', docUrl: '', itemIds: [], photoIds: [], notes: [], createdBy: user.id, createdAt: now, updatedAt: now, updatedBy: user.id });
     d.songs.push(s);
     changed(null, user);
     activity(user, `${user.name} started a new song: “${clip(s.title, 80)}”`, null, { songId: s.id });
@@ -164,5 +177,35 @@ export function registerSongs({ route, db, getItem, userName, activity }) {
     if (n) d.songsAt = Date.now();
   }
 
-  return { getSong, forgetItem };
+  // ----- photos, for gallery.js -----
+  // Photos uploaded from a song's page go on the song at once.
+  function addPhotos(songId, ids, user) {
+    const s = getSong(songId);
+    if (!s) return;
+    s.photoIds = [...new Set([...s.photoIds, ...ids])].slice(0, MAX_PHOTOS);
+    changed(s, user);
+  }
+  // A photo is on exactly these songs. A song it joins gets it last, after the photos it has.
+  function setPhotoSongs(photoId, songIds, user) {
+    const want = new Set(songIds);
+    const full = d.songs.find(s => want.has(s.id) && !s.photoIds.includes(photoId) && s.photoIds.length >= MAX_PHOTOS);
+    if (full) fail(400, `“${clip(full.title, 60)}” already has ${MAX_PHOTOS} photos. Take some off first.`);
+    let n = 0;
+    for (const s of d.songs) {
+      const has = s.photoIds.includes(photoId);
+      if (has === want.has(s.id)) continue;
+      s.photoIds = has ? s.photoIds.filter(x => x !== photoId) : [...s.photoIds, photoId];
+      s.updatedAt = Date.now(); s.updatedBy = user.id;
+      n++;
+    }
+    if (n) changed(null, user);
+  }
+  // A photo left the gallery.
+  function forgetPhoto(id) {
+    let n = 0;
+    for (const s of d.songs) if (s.photoIds.includes(id)) { s.photoIds = s.photoIds.filter(x => x !== id); n++; }
+    if (n) d.songsAt = Date.now();
+  }
+
+  return { getSong, forgetItem, addPhotos, setPhotoSongs, forgetPhoto };
 }

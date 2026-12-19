@@ -21,6 +21,7 @@ import { registerFeatures } from './features.js';
 import { registerRemoteUpdate } from './remote-update.js';
 import { registerTeam } from './team.js';
 import { registerSongs } from './songs.js';
+import { registerGallery } from './gallery.js';
 import { registerNews } from './news.js';
 
 const VERSION = '0.1.0';
@@ -703,13 +704,15 @@ route('GET', '/api/activity', ({ res, user }) => sendJSON(res, 200, {
 
 // ----- Home (stars and plays), Band pages, Discover (Jam of the Week, top picks): see features.js -----
 const features = registerFeatures({ route, db, P, getItem, needItem, userName, activity });
-// Updates sent from a band member's PC (tools/send-update.mjs), for a studio PC that can't reach GitHub.
-// Songs the band is working on (stage, tempo, key, doc, notes): see songs.js
-const songs = registerSongs({ route, db, getItem, userName, activity });
+// Songs the band is working on (stage, tempo, key, doc, photos, notes): see songs.js
+const songs = registerSongs({ route, db, getItem, getPhoto: id => gallery.getPhoto(id), userName, activity });
+// The band's photo gallery: see gallery.js
+const gallery = registerGallery({ route, db, P, userName, activity, songs, tools: jobs.tools });
 // Tasks, notes on recordings and notifications: see team.js
 const team = registerTeam({ route, db, getItem, getSong: songs.getSong, userName, activity });
 // The fan app's news feed: posts with photos and a recording, now or scheduled. See news.js
 const news = registerNews({ route, db, P, getItem, fanVisible: features.fanVisible, userName, activity, addImageUser: features.addImageUser, cleanImages: features.cleanImages });
+// Updates sent from a band member's PC (tools/send-update.mjs), for a studio PC that can't reach GitHub.
 const remoteUpdate = registerRemoteUpdate({ route, db, root: ROOT, updater, activity, userName });
 
 // ----- fan app (public) -----
